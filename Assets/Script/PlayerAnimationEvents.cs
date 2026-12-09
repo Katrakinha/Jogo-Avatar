@@ -4,13 +4,14 @@ public class PlayerAnimationEvents : MonoBehaviour
 {
     [Header("Ligação com o Cérebro")]
     public PlayerCombat scriptCombate;
+    public EfeitoDeslizeGelo scriptGelo;
+    public HabilidadeTentaculosKatara scriptTentaculos;
 
     void Awake()
     {
-        if (scriptCombate == null)
-        {
-            scriptCombate = GetComponentInParent<PlayerCombat>();
-        }
+        if (scriptCombate == null) scriptCombate = GetComponentInParent<PlayerCombat>();
+        if (scriptGelo == null) scriptGelo = GetComponentInParent<EfeitoDeslizeGelo>();
+        if (scriptTentaculos == null) scriptTentaculos = GetComponentInParent<HabilidadeTentaculosKatara>();
     }
 
     public void AnimEvent_LigarHitbox()
@@ -51,5 +52,50 @@ public class PlayerAnimationEvents : MonoBehaviour
     public void AnimEvent_EstourarBolaAgua()
     {
         if (scriptCombate != null) scriptCombate.AnimEvent_EstourarBolaAgua();
+    }
+
+    public void LigarGeloDireito()
+    {
+        if (scriptGelo != null) scriptGelo.LigarGeloDireito();
+    }
+
+    public void DesligarGeloDireito()
+    {
+        if (scriptGelo != null) scriptGelo.DesligarGeloDireito();
+    }
+
+    public void LigarGeloEsquerdo()
+    {
+        if (scriptGelo != null) scriptGelo.LigarGeloEsquerdo();
+    }
+
+    public void DesligarGeloEsquerdo()
+    {
+        if (scriptGelo != null) scriptGelo.DesligarGeloEsquerdo();
+    }
+
+    public void AnimEvent_ConfirmarTentaculos()
+    {
+        if (scriptTentaculos != null) scriptTentaculos.AnimEvent_ConfirmarTentaculos();
+    }
+
+    public void AnimEvent_TentaculosAgarrar()
+    {
+        if (scriptTentaculos != null) scriptTentaculos.AnimEvent_TentaculosAgarrar();
+    }
+
+    public void AnimEvent_TentaculosSubir()
+    {
+        if (scriptTentaculos != null) scriptTentaculos.AnimEvent_TentaculosSubir();
+    }
+
+    public void AnimEvent_TentaculosBater()
+    {
+        if (scriptTentaculos != null) scriptTentaculos.AnimEvent_TentaculosBater();
+    }
+
+    public void AnimEvent_FimTentaculos()
+    {
+        if (scriptTentaculos != null) scriptTentaculos.AnimEvent_FimTentaculos();
     }
 }

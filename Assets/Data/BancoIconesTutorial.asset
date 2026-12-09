@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 074e167d4b809584abfffcef4bfb2a13, type: 3}
+  m_Name: BancoIconesTutorial
+  m_EditorClassIdentifier: Assembly-CSharp::BancoIconesTutorial
+  mapeamentos:
+  - acao: 0
+    textoPadrao: Andar
+    tipoLeitura: 1
+    inputAction: {fileID: 8716340676697639363, guid: f17acbcfa6f77e445aeb765b10750974, type: 3}
+    inputActionSecundaria: {fileID: 0}
+    zonaMorta: 0.05
+    prefabTecladoMouse: {fileID: 4536008881145205551, guid: 29307c17a2890844a8e5b5def5bfbda3, type: 3}
+    prefabPlayStation: {fileID: 4536008881145205551, guid: 0c32bfe1398126a498954940ab29bbd6, type: 3}
+    prefabXbox: {fileID: 4536008881145205551, guid: 0c32bfe1398126a498954940ab29bbd6, type: 3}
+    prefabSwitch: {fileID: 4536008881145205551, guid: 0c32bfe1398126a498954940ab29bbd6, type: 3}
+    prefabControleGenerico: {fileID: 4536008881145205551, guid: 0c32bfe1398126a498954940ab29bbd6, type: 3}
+  - acao: 2
+    textoPadrao: Pular
+    tipoLeitura: 0
+    inputAction: {fileID: -2739345625967505645, guid: f17acbcfa6f77e445aeb765b10750974, type: 3}
+    inputActionSecundaria: {fileID: 0}
+    zonaMorta: 0.05
+    prefabTecladoMouse: {fileID: 4536008881145205551, guid: 19164b26fbc344643809eb10793c917f, type: 3}
+    prefabPlayStation: {fileID: 4536008881145205551, guid: f50d3ae7b2cb3354ab8c3d0495235ad8, type: 3}
+    prefabXbox: {fileID: 4536008881145205551, guid: 302e19b61d0023c46833f9be2a667edc, type: 3}
+    prefabSwitch: {fileID: 4536008881145205551, guid: 1758a9363e1042d4fb5990b6897968af, type: 3}
+    prefabControleGenerico: {fileID: 4536008881145205551, guid: 103a6f6d48f1745498cd614e1ae2f736, type: 3}

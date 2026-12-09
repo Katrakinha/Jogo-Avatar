@@ -4,29 +4,36 @@ using UnityEngine.InputSystem;
 public class PlayerMovement : MonoBehaviour
 {
     [Header("Banco de Dados (Scriptable Object)")]
-    public AvatarMovementData data; 
+    public AvatarMovementData data;
 
     [Header("Referências do Jogador")]
     public Transform groundCheck;
     public LayerMask groundLayer;
-    public GameObject objetoPlanador; 
-    public GameObject objetoAirScooter; 
+    public GameObject objetoPlanador;
+    public GameObject objetoAirScooter;
+
+    [Header("Cutscene")]
+    [SerializeField] private bool forcarNoChaoDuranteCutscene = true;
+
+    [Header("Combate e Lock-On")]
+    [SerializeField] private float tempoTravaAnalogicoPosAtaque = 0.18f;
+    [SerializeField] private float velocidadeRotacaoAtaque = 25f;
 
     [Header("Estado em Tempo de Execução (Mutáveis)")]
     public float currentSpeed;
-    public bool isGrounded;
-    public int pulosRealizados = 0; 
+    public bool isGrounded = true;
+    public int pulosRealizados = 0;
     public bool didJump = false;
-    public bool didDoubleJump = false; 
-    public bool didMountAirScooter = false; 
+    public bool didDoubleJump = false;
+    public bool didMountAirScooter = false;
     public bool isGliding = false;
-    public bool isAirScooter = false; 
-    public bool isMountingAirScooter = false; 
+    public bool isAirScooter = false;
+    public bool isMountingAirScooter = false;
     public int soprosUsados = 0;
-    public bool didSopro = false; 
-    
-    public bool isAiming = false; 
-    public bool isEarthSlamming = false; 
+    public bool didSopro = false;
+
+    public bool isAiming = false;
+    public bool isEarthSlamming = false;
     public bool isAttacking = false;
 
     public IdentidadePersonagem identidade;
@@ -40,68 +47,129 @@ public class PlayerMovement : MonoBehaviour
     public InputActionReference controlePular;
     public InputActionReference controleCancelarPlanador;
     public InputActionReference controleSopro;
-    public InputActionReference controleAirScooter; 
-    
+    public InputActionReference controleAirScooter;
+
     [Header("Controles da Câmera (Para Ligar o Cinemachine)")]
-    public InputActionReference controleCameraX; 
-    public InputActionReference controleCameraY; 
+    public InputActionReference controleCameraX;
+    public InputActionReference controleCameraY;
 
     private Rigidbody rb;
+    private PlayerCombat scriptCombate;
     private Vector3 moveInput;
     private float mountTimer = 0f;
-    private float efeitoInclinacaoSopro = 0f; 
+    private float efeitoInclinacaoSopro = 0f;
     private float tempoCegoPulo = 0f;
+    private float timerTravaAnalogico = 0f;
+    private bool estavaEmCutscene = false;
+
+    public bool EstaComMiraTravada()
+    {
+        return LockOnSystem.Instancia != null && LockOnSystem.Instancia.EstaAtivoParaPersonagem(identidade);
+    }
 
     void Start()
     {
         rb = GetComponent<Rigidbody>();
+        scriptCombate = GetComponent<PlayerCombat>();
         if (identidade == null) identidade = GetComponent<IdentidadePersonagem>();
         if (objetoPlanador != null) objetoPlanador.SetActive(false);
         if (objetoAirScooter != null) objetoAirScooter.SetActive(false);
+        GarantirControlesAtivos();
     }
 
     void OnEnable()
     {
-        if (controleMover != null) controleMover.action.Enable();
-        if (controlePular != null) controlePular.action.Enable();
-        if (controleCancelarPlanador != null) controleCancelarPlanador.action.Enable();
-        if (controleSopro != null) controleSopro.action.Enable();
-        if (controleAirScooter != null) controleAirScooter.action.Enable();
-        if (controleCameraX != null) controleCameraX.action.Enable();
-        if (controleCameraY != null) controleCameraY.action.Enable();
+        GarantirControlesAtivos();
     }
 
-    void OnDisable()
+    void OnDisable(){
+        Debug.LogWarning("PlayerMovement foi desligado!", this);
+    }
+
+    private void GarantirControlesAtivos()
     {
-        if (controleMover != null) controleMover.action.Disable();
-        if (controlePular != null) controlePular.action.Disable();
-        if (controleCancelarPlanador != null) controleCancelarPlanador.action.Disable();
-        if (controleSopro != null) controleSopro.action.Disable();
-        if (controleAirScooter != null) controleAirScooter.action.Disable();
-        if (controleCameraX != null) controleCameraX.action.Disable();
-        if (controleCameraY != null) controleCameraY.action.Disable();
+        if (controleMover != null && controleMover.action != null && !controleMover.action.enabled) controleMover.action.Enable();
+        if (controlePular != null && controlePular.action != null && !controlePular.action.enabled) controlePular.action.Enable();
+        if (controleCancelarPlanador != null && controleCancelarPlanador.action != null && !controleCancelarPlanador.action.enabled) controleCancelarPlanador.action.Enable();
+        if (controleSopro != null && controleSopro.action != null && !controleSopro.action.enabled) controleSopro.action.Enable();
+        if (controleAirScooter != null && controleAirScooter.action != null && !controleAirScooter.action.enabled) controleAirScooter.action.Enable();
+        if (controleCameraX != null && controleCameraX.action != null && !controleCameraX.action.enabled) controleCameraX.action.Enable();
+        if (controleCameraY != null && controleCameraY.action != null && !controleCameraY.action.enabled) controleCameraY.action.Enable();
     }
 
     void Update()
     {
-        if (tempoCegoPulo > 0) tempoCegoPulo -= Time.deltaTime;
+        if (tempoCegoPulo > 0f) tempoCegoPulo -= Time.deltaTime;
+
+        if (isAttacking)
+        {
+            timerTravaAnalogico = tempoTravaAnalogicoPosAtaque;
+        }
+        else if (timerTravaAnalogico > 0f)
+        {
+            timerTravaAnalogico -= Time.deltaTime;
+        }
 
         didJump = false;
-        didMountAirScooter = false; 
-        didDoubleJump = false; 
+        didMountAirScooter = false;
+        didDoubleJump = false;
 
-        if (identidade == null || identidade.isPlayerControlled)
+        bool emCutscene = GameplayLockManager.Instance != null && GameplayLockManager.Instance.EmCutscene;
+        bool ehPlayer = identidade == null || identidade.isPlayerControlled;
+        bool movimentoLiberado = !ehPlayer || GameplayLockManager.EstaLiberado(MecanicaJogo.Movimento);
+        bool puloLiberado = !ehPlayer || GameplayLockManager.EstaLiberado(MecanicaJogo.Pulo);
+
+        if (estavaEmCutscene && !emCutscene)
+        {
+            isAttacking = false;
+            isEarthSlamming = false;
+            timerTravaAnalogico = 0f;
+            GarantirControlesAtivos();
+
+            if (rb != null && !rb.isKinematic)
+            {
+                rb.WakeUp();
+            }
+        }
+
+        estavaEmCutscene = emCutscene;
+
+        if (emCutscene)
+        {
+            if (isGliding) PararPlanar();
+            if (isAirScooter || isMountingAirScooter) DesativarAirScooterSilencioso();
+            inputFakePulo = false;
+        }
+        else if (ehPlayer)
+        {
+            GarantirControlesAtivos();
+        }
+
+        bool ignorarAnalogico = emCutscene || isAttacking || (timerTravaAnalogico > 0f && EstaComMiraTravada()) || (ehPlayer && !movimentoLiberado);
+
+        if (ignorarAnalogico)
+        {
+            moveInput = Vector3.zero;
+        }
+        else if (ehPlayer)
         {
             Vector2 inputDir = Vector2.zero;
-            if (controleMover != null) inputDir = controleMover.action.ReadValue<Vector2>();
+            if (controleMover != null && controleMover.action != null)
+            {
+                inputDir = controleMover.action.ReadValue<Vector2>();
+            }
 
             float moveX = inputDir.x;
             float moveZ = inputDir.y;
 
-            Vector3 camForward = Camera.main.transform.forward;
-            Vector3 camRight = Camera.main.transform.right;
+            Transform camTransform = Camera.main != null ? Camera.main.transform : transform;
+            Vector3 camForward = camTransform.forward;
+            Vector3 camRight = camTransform.right;
             camForward.y = 0f;
             camRight.y = 0f;
+
+            if (camForward.sqrMagnitude < 0.001f) camForward = Vector3.forward;
+            if (camRight.sqrMagnitude < 0.001f) camRight = Vector3.right;
 
             moveInput = (camForward.normalized * moveZ + camRight.normalized * moveX);
             if (moveInput.sqrMagnitude > 1f) moveInput.Normalize();
@@ -114,71 +182,71 @@ public class PlayerMovement : MonoBehaviour
         {
             moveInput = Vector3.zero;
         }
-        
+
         float targetSpeedCalc = isAiming ? (data.moveSpeed * 0.4f) : data.moveSpeed;
-        currentSpeed = moveInput.magnitude * targetSpeedCalc;
+        currentSpeed = ignorarAnalogico ? 0f : moveInput.magnitude * targetSpeedCalc;
 
         CheckGrounded();
 
-        if (!isAiming && !isEarthSlamming && (identidade == null || identidade.isPlayerControlled || inputFakeAtivo))
+        if (!emCutscene && !isAttacking && !isAiming && !isEarthSlamming && (ehPlayer || inputFakeAtivo))
         {
-            if (identidade == null || identidade.isPlayerControlled)
+            if (ehPlayer)
             {
                 if (data.podePlanar && controleCancelarPlanador != null && controleCancelarPlanador.action.WasPressedThisFrame())
                 {
                     if (isGliding) PararPlanar();
                 }
 
-                if (data.podeAirScooter && controleAirScooter != null && controleAirScooter.action.WasPressedThisFrame())
+                if (movimentoLiberado && data.podeAirScooter && controleAirScooter != null && controleAirScooter.action.WasPressedThisFrame())
                 {
                     if (!isGliding)
                     {
-                        if (isAirScooter || isMountingAirScooter) 
+                        if (isAirScooter || isMountingAirScooter)
                             DesmontarAirScooterComPulinho();
-                        else if (isGrounded) 
+                        else if (isGrounded)
                             AtivarAirScooter();
                     }
                 }
 
-                if (data.podePlanar && isGliding && controleSopro != null && controleSopro.action.WasPressedThisFrame() && soprosUsados < data.maxSopros)
+                if (puloLiberado && data.podePlanar && isGliding && controleSopro != null && controleSopro.action.WasPressedThisFrame() && soprosUsados < data.maxSopros)
                 {
                     soprosUsados++;
                     rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
                     rb.AddForce(Vector3.up * data.boostSoproForce, ForceMode.Impulse);
-                    didSopro = true; 
-                    efeitoInclinacaoSopro = -50f; 
+                    didSopro = true;
+                    efeitoInclinacaoSopro = -50f;
                 }
             }
 
             bool apertouPulo = false;
-            if (identidade == null || identidade.isPlayerControlled)
+            if (ehPlayer)
             {
-                if (controlePular != null && controlePular.action.WasPressedThisFrame()) apertouPulo = true;
+                if (puloLiberado && controlePular != null && controlePular.action.WasPressedThisFrame()) apertouPulo = true;
             }
-            if (inputFakePulo) apertouPulo = true; 
+            if (inputFakePulo) apertouPulo = true;
 
             if (apertouPulo)
             {
                 inputFakePulo = false;
-                
-                if (pulosRealizados == 0 && isGrounded) 
+
+                if (pulosRealizados == 0 && isGrounded)
                 {
                     pulosRealizados = 1;
-                    tempoCegoPulo = 0.15f; 
+                    tempoCegoPulo = 0.15f;
                     didJump = true;
-                    
+
                     PararPlanar();
                     if (isAirScooter || isMountingAirScooter) DesativarAirScooterSilencioso();
-                        
-                    rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z); 
+
+                    rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
                     rb.AddForce(Vector3.up * data.jumpForce, ForceMode.Impulse);
                 }
-                else if (data.podePuloDuplo && (pulosRealizados == 1 || isAirScooter)) 
+                else if (data.podePuloDuplo && (pulosRealizados == 1 || isAirScooter))
                 {
-                    pulosRealizados = 2; 
+                    pulosRealizados = 2;
                     ExecutarPuloDuploComEfeito();
                 }
-                else if (data.podePlanar && pulosRealizados >= 2 && !isGliding) 
+                else if (data.podePlanar && pulosRealizados >= 2 && !isGliding)
                 {
                     AtivarPlanador();
                 }
@@ -193,39 +261,69 @@ public class PlayerMovement : MonoBehaviour
 
         rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
         rb.AddForce(Vector3.up * data.doubleJumpForce, ForceMode.Impulse);
-        didDoubleJump = true; 
+        didDoubleJump = true;
     }
 
     void FixedUpdate()
     {
-        if (isEarthSlamming) return; 
-        if (isAttacking)
+        if (isEarthSlamming) return;
+
+        bool emCutscene = GameplayLockManager.Instance != null && GameplayLockManager.Instance.EmCutscene;
+        if (emCutscene)
         {
-            if (moveInput != Vector3.zero && !isAiming)
+            if (rb != null && !rb.isKinematic)
             {
-                Quaternion targetRotation = Quaternion.LookRotation(moveInput.normalized);
-                rb.MoveRotation(Quaternion.Slerp(rb.rotation, targetRotation, 15f * Time.fixedDeltaTime));
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
             }
-            return; 
+            return;
         }
+
+        if (isAttacking || (timerTravaAnalogico > 0f && EstaComMiraTravada()))
+        {
+            if (rb != null && !rb.isKinematic)
+            {
+                rb.angularVelocity = Vector3.zero;
+                if (!isAttacking)
+                {
+                    rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+                }
+            }
+
+            if (EstaComMiraTravada() && LockOnSystem.Instancia.CurrentTargetTransform != null)
+            {
+                GirarSuaveParaPosicao(LockOnSystem.Instancia.CurrentTargetTransform.position);
+                return;
+            }
+
+            if (scriptCombate != null && scriptCombate.TentarObterPosicaoAlvoAtaque(out Vector3 posAlvoCombate))
+            {
+                GirarSuaveParaPosicao(posAlvoCombate);
+            }
+
+            return;
+        }
+
+        bool ehPlayer = identidade == null || identidade.isPlayerControlled;
+        bool podeLerMovimento = !ehPlayer || GameplayLockManager.EstaLiberado(MecanicaJogo.Movimento);
 
         if (isGliding)
         {
-            Vector2 inputDir = controleMover != null ? controleMover.action.ReadValue<Vector2>() : Vector2.zero;
+            Vector2 inputDir = (controleMover != null && podeLerMovimento) ? controleMover.action.ReadValue<Vector2>() : Vector2.zero;
             Vector3 direcaoVoo = moveInput.sqrMagnitude > 0.001f ? moveInput.normalized : transform.forward;
-            
+
             float currentGlideSpeed = data.baseGlideForwardSpeed + (inputDir.y * 5f);
-            currentGlideSpeed = Mathf.Max(currentGlideSpeed, 3f); 
-            
+            currentGlideSpeed = Mathf.Max(currentGlideSpeed, 3f);
+
             Vector3 targetHorizVel = direcaoVoo * currentGlideSpeed;
             rb.linearVelocity = new Vector3(targetHorizVel.x, rb.linearVelocity.y, targetHorizVel.z);
             rb.AddForce(Vector3.down * data.glideGravityForce, ForceMode.Acceleration);
 
             Quaternion baseRotation = Quaternion.LookRotation(direcaoVoo);
             efeitoInclinacaoSopro = Mathf.Lerp(efeitoInclinacaoSopro, 0f, 5f * Time.fixedDeltaTime);
-            float pitchAngle = (inputDir.y * 30f) + efeitoInclinacaoSopro; 
+            float pitchAngle = (inputDir.y * 30f) + efeitoInclinacaoSopro;
             float rollAngle = -inputDir.x * data.maxBankAngle;
-            
+
             Quaternion finalRotation = baseRotation * Quaternion.Euler(pitchAngle, 0f, rollAngle) * Quaternion.Euler(90f, 0f, 0f);
             rb.MoveRotation(Quaternion.Slerp(rb.rotation, finalRotation, 10f * Time.fixedDeltaTime));
         }
@@ -245,29 +343,30 @@ public class PlayerMovement : MonoBehaviour
         }
         else if (isAirScooter)
         {
-            Vector2 inputDir = controleMover != null ? controleMover.action.ReadValue<Vector2>() : Vector2.zero;
+            Vector2 inputDir = (controleMover != null && podeLerMovimento) ? controleMover.action.ReadValue<Vector2>() : Vector2.zero;
             Vector3 direcaoScooter = moveInput.sqrMagnitude > 0.001f ? moveInput.normalized : transform.forward;
 
-            if (isGrounded) 
+            if (isGrounded)
             {
                 float currentScooterSpeed = data.airScooterSpeed + (inputDir.y * 4f);
                 currentScooterSpeed = Mathf.Max(currentScooterSpeed, 3f);
 
                 Vector3 targetScooterVel = direcaoScooter * currentScooterSpeed;
-                targetScooterVel.y = rb.linearVelocity.y; 
+                targetScooterVel.y = rb.linearVelocity.y;
                 rb.linearVelocity = targetScooterVel;
             }
-            else 
+            else
             {
                 Vector3 fallVel = rb.linearVelocity;
-                fallVel.x = 0f; fallVel.z = 0f;
+                fallVel.x = 0f;
+                fallVel.z = 0f;
                 fallVel.y += Physics.gravity.y * data.extraFallGravityMultiplier * Time.fixedDeltaTime;
                 rb.linearVelocity = fallVel;
             }
 
             Quaternion baseRotation = Quaternion.LookRotation(direcaoScooter);
-            float pitchAngle = inputDir.y * 20f;                  
-            float rollAngle = -inputDir.x * (data.maxBankAngle * 0.8f); 
+            float pitchAngle = inputDir.y * 20f;
+            float rollAngle = -inputDir.x * (data.maxBankAngle * 0.8f);
             Quaternion finalRotation = baseRotation * Quaternion.Euler(pitchAngle, 0f, rollAngle);
             rb.MoveRotation(Quaternion.Slerp(rb.rotation, finalRotation, 12f * Time.fixedDeltaTime));
         }
@@ -284,7 +383,7 @@ public class PlayerMovement : MonoBehaviour
 
             rb.linearVelocity = targetVelocity;
 
-            if (!isAiming) 
+            if (!isAiming)
             {
                 if (moveInput.sqrMagnitude > 0.005f)
                 {
@@ -295,11 +394,22 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
+    private void GirarSuaveParaPosicao(Vector3 posAlvo)
+    {
+        Vector3 dirAlvo = posAlvo - rb.position;
+        dirAlvo.y = 0f;
+
+        if (dirAlvo.sqrMagnitude <= 0.04f) return;
+
+        Quaternion rotAlvo = Quaternion.LookRotation(dirAlvo.normalized);
+        rb.MoveRotation(Quaternion.Slerp(rb.rotation, rotAlvo, velocidadeRotacaoAtaque * Time.fixedDeltaTime));
+    }
+
     private void AtivarAirScooter()
     {
         isMountingAirScooter = true;
-        didMountAirScooter = true; 
-        mountTimer = 0.15f; 
+        didMountAirScooter = true;
+        mountTimer = 0.15f;
 
         rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
         rb.AddForce(Vector3.up * data.mountJumpForce, ForceMode.Impulse);
@@ -326,7 +436,7 @@ public class PlayerMovement : MonoBehaviour
 
     private void AtivarPlanador()
     {
-        DesativarAirScooterSilencioso(); 
+        DesativarAirScooterSilencioso();
         isGliding = true;
         soprosUsados = 0;
         if (objetoPlanador != null) objetoPlanador.SetActive(true);
@@ -344,7 +454,16 @@ public class PlayerMovement : MonoBehaviour
 
     private void CheckGrounded()
     {
-        if (tempoCegoPulo > 0)
+        bool emCutscene = GameplayLockManager.Instance != null && GameplayLockManager.Instance.EmCutscene;
+        if (forcarNoChaoDuranteCutscene && emCutscene)
+        {
+            isGrounded = true;
+            pulosRealizados = 0;
+            PararPlanar();
+            return;
+        }
+
+        if (tempoCegoPulo > 0f)
         {
             isGrounded = false;
             return;
@@ -355,16 +474,16 @@ public class PlayerMovement : MonoBehaviour
             Vector3 boxSize = new Vector3(data.boxWidth, data.boxHeight, data.boxLength);
             Vector3 boxCenter = groundCheck.position + groundCheck.TransformDirection(data.boxOffset);
 
-            isGrounded = Physics.CheckBox(boxCenter, boxSize / 2f, groundCheck.rotation, groundLayer);
-            
+            isGrounded = Physics.CheckBox(boxCenter, boxSize / 2f, groundCheck.rotation, groundLayer, QueryTriggerInteraction.Ignore);
+
             if (!isGrounded && (isAirScooter || isGliding))
             {
-                isGrounded = Physics.Raycast(boxCenter, Vector3.down, 10f, groundLayer);
+                isGrounded = Physics.Raycast(boxCenter, Vector3.down, 10f, groundLayer, QueryTriggerInteraction.Ignore);
             }
-            
+
             if (isGrounded)
             {
-                pulosRealizados = 0; 
+                pulosRealizados = 0;
                 PararPlanar();
             }
         }

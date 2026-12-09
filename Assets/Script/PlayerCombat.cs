@@ -16,12 +16,27 @@ public class PlayerCombat : MonoBehaviour
     public float porcentagemFimAnimacao = 0.88f;
     public float tempoSegurancaAtaque = 1.5f;
 
+    [Header("Alinhamento e Avanço de Ataque")]
+    [SerializeField] private float multiplicadorAvancoComLockOn = 1.0f;
+    [SerializeField] private float margemSobreposicaoCentro = 0.35f;
+    [SerializeField] private bool buscarInimigoProximoSemLockOn = true;
+    [SerializeField] private float alcanceAutoMiraMeleeSemLock = 6.5f;
+    [SerializeField, Range(15f, 120f)] private float anguloMaximoAutoMiraSemLock = 80f;
+    [SerializeField] private bool mostrarGizmoCombate = false;
+
     [Header("Estado do Combate")]
     public int comboStep = 0;
     public bool isAttacking = false;
 
     [Header("Hitboxes")]
     public GameObject hitboxSoco;
+
+    [Header("Estado Avatar (Exclusivo Aang)")]
+    [SerializeField] private bool habilitarSistemaEstadoAvatar = false;
+    [SerializeField] private bool estadoAvatarAtivo = false;
+    [SerializeField] private MonoBehaviour[] scriptsDobrasEstadoAvatar;
+    [SerializeField] private GameObject[] objetosVisuaisEstadoAvatar;
+    [SerializeField] private GameObject[] uisParaEsconderSemEstadoAvatar;
 
     [Header("Dobra de Água (Exclusivo Katara)")]
     public bool usarDobraAgua = false;
@@ -53,6 +68,11 @@ public class PlayerCombat : MonoBehaviour
     private Rigidbody rb;
     private Coroutine rotinaImpulso;
     private BolaAguaKatara bolaAguaAtiva;
+    private Transform alvoAtaqueAtual;
+    private Transform alvoExternoIA;
+
+    public Transform AlvoAtaqueAtual => EhAlvoValido(alvoAtaqueAtual) ? alvoAtaqueAtual : null;
+    public bool EstadoAvatarAtivo => habilitarSistemaEstadoAvatar && estadoAvatarAtivo;
 
     void Start()
     {
@@ -61,6 +81,8 @@ public class PlayerCombat : MonoBehaviour
         if (scriptMovimento == null) scriptMovimento = GetComponent<PlayerMovement>();
         if (scriptAnimador == null) scriptAnimador = GetComponent<PlayerAnimator>();
         if (hitboxSoco != null) hitboxSoco.SetActive(false);
+
+        AplicarEstadoAvatar(true);
     }
 
     void OnEnable()
@@ -73,15 +95,96 @@ public class PlayerCombat : MonoBehaviour
         if (controleAtacar != null) controleAtacar.action.Disable();
     }
 
+    void OnValidate()
+    {
+        if (Application.isPlaying)
+        {
+            AplicarEstadoAvatar(false);
+        }
+    }
+
+    public void DefinirEstadoAvatar(bool ativo)
+    {
+        if (!habilitarSistemaEstadoAvatar) return;
+        estadoAvatarAtivo = ativo;
+        AplicarEstadoAvatar(false);
+    }
+
+    public void AlternarEstadoAvatar()
+    {
+        DefinirEstadoAvatar(!estadoAvatarAtivo);
+    }
+
+    private void AplicarEstadoAvatar(bool forcarEsconderUIs)
+    {
+        if (!habilitarSistemaEstadoAvatar) return;
+
+        if (identidade == null) identidade = GetComponent<IdentidadePersonagem>();
+        if (identidade != null)
+        {
+            identidade.emEstadoAvatar = estadoAvatarAtivo;
+        }
+
+        if (scriptsDobrasEstadoAvatar != null)
+        {
+            for (int i = 0; i < scriptsDobrasEstadoAvatar.Length; i++)
+            {
+                if (scriptsDobrasEstadoAvatar[i] != null)
+                {
+                    scriptsDobrasEstadoAvatar[i].enabled = estadoAvatarAtivo;
+                }
+            }
+        }
+
+        if (objetosVisuaisEstadoAvatar != null)
+        {
+            for (int i = 0; i < objetosVisuaisEstadoAvatar.Length; i++)
+            {
+                if (objetosVisuaisEstadoAvatar[i] != null)
+                {
+                    objetosVisuaisEstadoAvatar[i].SetActive(estadoAvatarAtivo);
+                }
+            }
+        }
+
+        if (!estadoAvatarAtivo && uisParaEsconderSemEstadoAvatar != null)
+        {
+            bool podeEsconderUI = forcarEsconderUIs || identidade == null || identidade.isPlayerControlled;
+            if (podeEsconderUI)
+            {
+                for (int i = 0; i < uisParaEsconderSemEstadoAvatar.Length; i++)
+                {
+                    if (uisParaEsconderSemEstadoAvatar[i] != null)
+                    {
+                        uisParaEsconderSemEstadoAvatar[i].SetActive(false);
+                    }
+                }
+            }
+        }
+    }
+
     void Update()
     {
+        bool emCutscene = GameplayLockManager.Instance != null && GameplayLockManager.Instance.EmCutscene;
+
         if (identidade == null || identidade.isPlayerControlled)
         {
-            if (controleAtacar != null && controleAtacar.action.WasPressedThisFrame())
+            alvoExternoIA = null;
+
+            if (!GameplayLockManager.EstaLiberado(MecanicaJogo.Combate))
+            {
+                inputBuffer = false;
+            }
+            else if (controleAtacar != null && controleAtacar.action.WasPressedThisFrame())
             {
                 if (scriptMovimento != null && scriptMovimento.isEarthSlamming) return;
                 inputBuffer = true;
             }
+        }
+        else if (emCutscene)
+        {
+            inputFakeAtaque = false;
+            inputBuffer = false;
         }
         else if (inputFakeAtaque)
         {
@@ -121,6 +224,92 @@ public class PlayerCombat : MonoBehaviour
         if (isAttacking && !estaEmDash && rb != null)
         {
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+        }
+    }
+
+    public void DefinirAlvoExternoIA(Transform alvo)
+    {
+        alvoExternoIA = alvo;
+    }
+
+    public bool TentarObterPosicaoAlvoAtaque(out Vector3 posicaoAlvo)
+    {
+        LockOnTarget alvoLock = ObterAlvoLockOnAtivo();
+        if (alvoLock != null)
+        {
+            posicaoAlvo = alvoLock.transform.position;
+            return true;
+        }
+
+        if (EhAlvoValido(alvoAtaqueAtual))
+        {
+            posicaoAlvo = alvoAtaqueAtual.position;
+            return true;
+        }
+
+        if (identidade != null && !identidade.isPlayerControlled && EhAlvoValido(alvoExternoIA))
+        {
+            posicaoAlvo = alvoExternoIA.position;
+            return true;
+        }
+
+        posicaoAlvo = Vector3.zero;
+        return false;
+    }
+
+    private LockOnTarget ObterAlvoLockOnAtivo()
+    {
+        if (LockOnSystem.Instancia != null && LockOnSystem.Instancia.EstaAtivoParaPersonagem(identidade))
+        {
+            return LockOnSystem.Instancia.CurrentTarget;
+        }
+        return null;
+    }
+
+    private bool EhAlvoValido(Transform alvo)
+    {
+        if (alvo == null || !alvo.gameObject.activeInHierarchy) return false;
+
+        UniversalEnemy inimigo = alvo.GetComponentInParent<UniversalEnemy>();
+        if (inimigo != null && inimigo.currentState == UniversalEnemy.EnemyState.Dead) return false;
+
+        LockOnTarget lockTarget = alvo.GetComponentInParent<LockOnTarget>();
+        if (lockTarget != null && !lockTarget.EstaValido) return false;
+
+        return true;
+    }
+
+    private Transform ResolverMelhorAlvoParaGolpe()
+    {
+        LockOnTarget alvoLock = ObterAlvoLockOnAtivo();
+        if (alvoLock != null)
+        {
+            return alvoLock.transform;
+        }
+
+        if (identidade != null && !identidade.isPlayerControlled && EhAlvoValido(alvoExternoIA))
+        {
+            return alvoExternoIA;
+        }
+
+        if (!buscarInimigoProximoSemLockOn) return null;
+
+        float alcance = usarDobraAgua ? alcanceMaximoAgua : alcanceAutoMiraMeleeSemLock;
+        return BuscarInimigoNoAlcance(ObterLayerInimigosValida(), alcance);
+    }
+
+    private void VirarParaPosicaoSeguro(Vector3 posAlvo)
+    {
+        Vector3 dirOlhar = posAlvo - transform.position;
+        dirOlhar.y = 0f;
+
+        if (dirOlhar.sqrMagnitude <= 0.04f) return;
+
+        Quaternion rotAlvo = Quaternion.LookRotation(dirOlhar.normalized);
+        transform.rotation = rotAlvo;
+        if (rb != null)
+        {
+            rb.MoveRotation(rotAlvo);
         }
     }
 
@@ -166,6 +355,12 @@ public class PlayerCombat : MonoBehaviour
         entrouNoEstadoDeAtaque = false;
         comboTimer = data != null ? data.tempoJanelaCombo : 1.0f;
 
+        alvoAtaqueAtual = ResolverMelhorAlvoParaGolpe();
+        if (alvoAtaqueAtual != null)
+        {
+            VirarParaPosicaoSeguro(alvoAtaqueAtual.position);
+        }
+
         if (comboStep == 1 && bolaAguaAtiva != null)
         {
             bolaAguaAtiva.DescerBola();
@@ -183,6 +378,7 @@ public class PlayerCombat : MonoBehaviour
         if (rb != null)
         {
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+            if (!rb.isKinematic) rb.angularVelocity = Vector3.zero;
         }
 
         if (scriptAnimador != null)
@@ -196,6 +392,7 @@ public class PlayerCombat : MonoBehaviour
         comboStep = 0;
         inputBuffer = false;
         estaEmDash = false;
+        alvoAtaqueAtual = null;
         if (hitboxSoco != null) hitboxSoco.SetActive(false);
 
         if (bolaAguaAtiva != null)
@@ -233,6 +430,13 @@ public class PlayerCombat : MonoBehaviour
             bolaAguaAtiva.DescerBola();
         }
 
+        Transform alvo = ResolverMelhorAlvoParaGolpe();
+        if (alvo != null)
+        {
+            alvoAtaqueAtual = alvo;
+            VirarParaPosicaoSeguro(alvo.position);
+        }
+
         float dano = data != null ? data.danoAtaqueBase : 10f;
         float knockback = data != null ? data.forcaKnockback : 3f;
         LayerMask mascaraChao = scriptMovimento != null ? scriptMovimento.groundLayer : 0;
@@ -258,16 +462,12 @@ public class PlayerCombat : MonoBehaviour
         if (bolaAguaAtiva != null)
         {
             LayerMask mascaraInimigos = ObterLayerInimigosValida();
-            Transform alvo = BuscarInimigoNoAlcance(mascaraInimigos);
+            Transform alvo = ObterAlvoParaAgua(mascaraInimigos);
 
             if (alvo != null)
             {
-                Vector3 dirOlhar = alvo.position - transform.position;
-                dirOlhar.y = 0f;
-                if (dirOlhar.sqrMagnitude > 0.01f)
-                {
-                    transform.rotation = Quaternion.LookRotation(dirOlhar.normalized);
-                }
+                alvoAtaqueAtual = alvo;
+                VirarParaPosicaoSeguro(alvo.position);
             }
 
             bolaAguaAtiva.DispararBola(transform.forward, alvo, alcanceMaximoAgua);
@@ -280,22 +480,18 @@ public class PlayerCombat : MonoBehaviour
         if (prefabProjetilAgua == null) return;
 
         Transform refMao = pontoMao != null ? pontoMao : transform;
+        LayerMask mascaraInimigos = ObterLayerInimigosValida();
+        Transform alvo = ObterAlvoParaAgua(mascaraInimigos);
+        if (alvo != null)
+        {
+            alvoAtaqueAtual = alvo;
+            VirarParaPosicaoSeguro(alvo.position);
+        }
+
         Vector3 posAtras = transform.position
             - (transform.forward * distanciaNascimentoAtras)
             + (transform.right * desvioLateralNascimento)
             + (Vector3.up * 0.9f);
-
-        LayerMask mascaraInimigos = ObterLayerInimigosValida();
-        Transform alvo = BuscarInimigoNoAlcance(mascaraInimigos);
-        if (alvo != null)
-        {
-            Vector3 dirOlhar = alvo.position - transform.position;
-            dirOlhar.y = 0f;
-            if (dirOlhar.sqrMagnitude > 0.01f)
-            {
-                transform.rotation = Quaternion.LookRotation(dirOlhar.normalized);
-            }
-        }
 
         float dano = data != null ? data.danoAtaqueBase : 10f;
         float knockback = data != null ? data.forcaKnockback : 3f;
@@ -316,24 +512,48 @@ public class PlayerCombat : MonoBehaviour
         );
     }
 
-    private Transform BuscarInimigoNoAlcance(LayerMask mascaraInimigos)
+    private Transform ObterAlvoParaAgua(LayerMask mascaraInimigos)
     {
-        Collider[] hits = Physics.OverlapSphere(transform.position, alcanceMaximoAgua, mascaraInimigos);
+        LockOnTarget alvoLock = ObterAlvoLockOnAtivo();
+        if (alvoLock != null) return alvoLock.transform;
+
+        if (identidade != null && !identidade.isPlayerControlled && EhAlvoValido(alvoExternoIA))
+        {
+            return alvoExternoIA;
+        }
+
+        if (EhAlvoValido(alvoAtaqueAtual))
+        {
+            float distAlvoAtual = DistanciaPlana(transform.position, alvoAtaqueAtual.position);
+            if (distAlvoAtual <= alcanceMaximoAgua * 1.15f)
+            {
+                return alvoAtaqueAtual;
+            }
+        }
+
+        return BuscarInimigoNoAlcance(mascaraInimigos, alcanceMaximoAgua);
+    }
+
+    private Transform BuscarInimigoNoAlcance(LayerMask mascaraInimigos, float alcanceBusca)
+    {
+        Collider[] hits = Physics.OverlapSphere(transform.position, alcanceBusca, mascaraInimigos);
         Transform melhorAlvo = null;
         float menorDistancia = Mathf.Infinity;
 
         foreach (Collider col in hits)
         {
-            if (col.transform == transform || col.transform.IsChildOf(transform)) continue;
+            if (col == null || col.transform == transform || col.transform.IsChildOf(transform)) continue;
 
             UniversalEnemy inimigo = col.GetComponentInParent<UniversalEnemy>();
-            if (inimigo == null || inimigo.currentState == UniversalEnemy.EnemyState.Dead) continue;
+            if (inimigo == null || inimigo.currentState == UniversalEnemy.EnemyState.Dead || !inimigo.gameObject.activeInHierarchy) continue;
 
-            Vector3 dirParaAlvo = (inimigo.transform.position - transform.position);
+            Vector3 dirParaAlvo = inimigo.transform.position - transform.position;
             dirParaAlvo.y = 0f;
             float distancia = dirParaAlvo.magnitude;
 
-            if (Vector3.Angle(transform.forward, dirParaAlvo.normalized) <= 120f && distancia < menorDistancia)
+            if (distancia <= 0.05f) continue;
+
+            if (Vector3.Angle(transform.forward, dirParaAlvo / distancia) <= anguloMaximoAutoMiraSemLock && distancia < menorDistancia)
             {
                 menorDistancia = distancia;
                 melhorAlvo = inimigo.transform;
@@ -356,14 +576,57 @@ public class PlayerCombat : MonoBehaviour
         float tempoDoDash = 0.15f;
         float timer = 0f;
 
+        bool comLockOn = ObterAlvoLockOnAtivo() != null;
+        float forcaFinal = comLockOn ? (forcaMax * multiplicadorAvancoComLockOn) : forcaMax;
+
         Vector3 direcao = transform.forward;
+        if (TentarObterPosicaoAlvoAtaque(out Vector3 posAlvoInicial))
+        {
+            Vector3 dirAlvo = posAlvoInicial - transform.position;
+            dirAlvo.y = 0f;
+            float distInicial = dirAlvo.magnitude;
+
+            if (distInicial > margemSobreposicaoCentro)
+            {
+                direcao = dirAlvo / distInicial;
+                VirarParaPosicaoSeguro(posAlvoInicial);
+            }
+            else
+            {
+                if (rb != null) rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+                estaEmDash = false;
+                yield break;
+            }
+        }
+
         direcao.y = 0f;
-        direcao.Normalize();
+        if (direcao.sqrMagnitude > 0.001f) direcao.Normalize();
 
         while (timer < tempoDoDash && isAttacking)
         {
-            float velocidadeAtual = Mathf.Lerp(forcaMax, 0f, timer / tempoDoDash);
-            rb.linearVelocity = new Vector3(direcao.x * velocidadeAtual, rb.linearVelocity.y, direcao.z * velocidadeAtual);
+            if (TentarObterPosicaoAlvoAtaque(out Vector3 posAlvoAtual))
+            {
+                Vector3 paraAlvo = posAlvoAtual - transform.position;
+                paraAlvo.y = 0f;
+                float distAtual = paraAlvo.magnitude;
+
+                if (distAtual <= margemSobreposicaoCentro || Vector3.Dot(paraAlvo, direcao) <= 0f)
+                {
+                    break;
+                }
+
+                direcao = paraAlvo / distAtual;
+                if (rb != null)
+                {
+                    rb.MoveRotation(Quaternion.LookRotation(direcao));
+                }
+            }
+
+            float velocidadeAtual = Mathf.Lerp(forcaFinal, 0f, timer / tempoDoDash);
+            if (rb != null)
+            {
+                rb.linearVelocity = new Vector3(direcao.x * velocidadeAtual, rb.linearVelocity.y, direcao.z * velocidadeAtual);
+            }
 
             timer += Time.fixedDeltaTime;
             yield return new WaitForFixedUpdate();
@@ -409,6 +672,7 @@ public class PlayerCombat : MonoBehaviour
         isAttacking = false;
         estaEmDash = false;
         entrouNoEstadoDeAtaque = false;
+        alvoAtaqueAtual = null;
 
         if (rotinaImpulso != null) StopCoroutine(rotinaImpulso);
 
@@ -431,6 +695,13 @@ public class PlayerCombat : MonoBehaviour
         }
     }
 
+    private float DistanciaPlana(Vector3 a, Vector3 b)
+    {
+        float dx = a.x - b.x;
+        float dz = a.z - b.z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
+    }
+
     void OnDrawGizmos()
     {
         if (!mostrarGizmoAgua) return;
@@ -444,5 +715,17 @@ public class PlayerCombat : MonoBehaviour
 
         Gizmos.color = Color.cyan;
         if (pontoAguaMeio != null) Gizmos.DrawWireSphere(pontoAguaMeio.position, 0.2f);
+    }
+
+    void OnDrawGizmosSelected()
+    {
+        if (!mostrarGizmoCombate) return;
+
+        float alcanceCone = usarDobraAgua ? alcanceMaximoAgua : alcanceAutoMiraMeleeSemLock;
+        Gizmos.color = new Color(1f, 0.55f, 0f, 0.75f);
+        Vector3 limiteEsq = Quaternion.Euler(0f, -anguloMaximoAutoMiraSemLock, 0f) * transform.forward;
+        Vector3 limiteDir = Quaternion.Euler(0f, anguloMaximoAutoMiraSemLock, 0f) * transform.forward;
+        Gizmos.DrawRay(transform.position + Vector3.up * 0.5f, limiteEsq * alcanceCone);
+        Gizmos.DrawRay(transform.position + Vector3.up * 0.5f, limiteDir * alcanceCone);
     }
 }

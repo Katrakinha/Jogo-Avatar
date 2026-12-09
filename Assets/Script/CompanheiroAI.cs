@@ -14,6 +14,10 @@ public class CompanheiroAI : MonoBehaviour
     public float zonaDesaceleracao = 1.8f;
     public float suavizacaoCurva = 0.12f;
     public float distanciaTeleporte = 50f;
+    [SerializeField] private bool ignorarAlturaQuandoLiderPula = true;
+    [SerializeField] private float tempoConfirmacaoPlataforma = 0.25f;
+    [SerializeField] private float distanciaMinimaDebaixoLider = 2.5f;
+    [SerializeField] private bool mostrarGizmoSeguimento = true;
 
     [Header("Configurações de Parkour (Pulo)")]
     public float distanciaDeteccaoObstaculo = 4.5f;
@@ -31,8 +35,10 @@ public class CompanheiroAI : MonoBehaviour
     public float distanciaAtaquePadrao = 15.0f;
     public float distanciaAtaqueAgua = 25.0f;
     public float intervaloClickCombo = 0.20f;
+    [SerializeField] private float distanciaMinimaRotacaoCombate = 0.2f;
 
     private Transform liderAtual;
+    private PlayerMovement movimentoLider;
     private UniversalEnemy inimigoAlvo;
     private NavMeshPath caminhoCalculado;
     private float timerRecalculo;
@@ -42,6 +48,7 @@ public class CompanheiroAI : MonoBehaviour
     private Vector3 velocidadeSuavizacao;
     private float cooldownPulo = 0f;
     private float timerClickAtaque = 0f;
+    private float timerLiderEmPlataforma = 0f;
     private Rigidbody rb;
 
     void Awake()
@@ -120,13 +127,18 @@ public class CompanheiroAI : MonoBehaviour
         {
             ExecutarModoCombate();
         }
-        else if (temLiderVivo)
-        {
-            ExecutarModoSeguirLider();
-        }
         else
         {
-            PararMovimentoIA();
+            if (scriptCombate != null) scriptCombate.DefinirAlvoExternoIA(null);
+
+            if (temLiderVivo)
+            {
+                ExecutarModoSeguirLider();
+            }
+            else
+            {
+                PararMovimentoIA();
+            }
         }
     }
 
@@ -143,6 +155,7 @@ public class CompanheiroAI : MonoBehaviour
         transform.position = posicaoNasCostas;
         if (rb != null) rb.linearVelocity = Vector3.zero;
         inimigoAlvo = null;
+        if (scriptCombate != null) scriptCombate.DefinirAlvoExternoIA(null);
         PararMovimentoIA();
     }
 
@@ -210,6 +223,8 @@ public class CompanheiroAI : MonoBehaviour
     private void ExecutarModoCombate()
     {
         Transform transInimigo = inimigoAlvo.transform;
+        if (scriptCombate != null) scriptCombate.DefinirAlvoExternoIA(transInimigo);
+
         float distanciaPlana = CalcularDistanciaPlanaAteInimigo(inimigoAlvo);
         float alcanceNecessario = ObterAlcanceDeAtaqueIdeal();
 
@@ -243,16 +258,23 @@ public class CompanheiroAI : MonoBehaviour
             scriptMovimento.direcaoMovimentoIA = Vector3.zero;
             scriptMovimento.currentSpeed = 0f;
 
-            if (rb != null && (scriptCombate == null || !scriptCombate.isAttacking))
-            {
-                rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
-            }
+            bool atacandoAgora = scriptCombate != null && scriptCombate.isAttacking;
 
-            Vector3 dirOlhar = transInimigo.position - transform.position;
-            dirOlhar.y = 0f;
-            if (dirOlhar.sqrMagnitude > 0.001f)
+            if (!atacandoAgora)
             {
-                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dirOlhar.normalized), 20f * Time.deltaTime);
+                if (rb != null)
+                {
+                    rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+                }
+
+                Vector3 dirOlhar = transInimigo.position - transform.position;
+                dirOlhar.y = 0f;
+                if (dirOlhar.sqrMagnitude > distanciaMinimaRotacaoCombate * distanciaMinimaRotacaoCombate)
+                {
+                    Quaternion rotAlvo = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dirOlhar.normalized), 20f * Time.deltaTime);
+                    if (rb != null) rb.MoveRotation(rotAlvo);
+                    else transform.rotation = rotAlvo;
+                }
             }
 
             if (scriptCombate != null && timerClickAtaque <= 0f)
@@ -286,14 +308,31 @@ public class CompanheiroAI : MonoBehaviour
         float distanciaPlana = Vector3.Distance(minhaPosPlana, alvoPosPlana);
         float diferencaAlturaLider = liderAtual.position.y - transform.position.y;
 
-        bool longeNaHorizontal = distanciaPlana > (distanciaParaSeguir + margemParaRecomecar);
-        bool liderMaisAlto = diferencaAlturaLider > diferencaAlturaParaSubir;
+        bool liderNoChao = movimentoLider == null || movimentoLider.isGrounded;
+        bool alturaAcimaDoLimite = diferencaAlturaLider > diferencaAlturaParaSubir;
 
-        if (!estaSeguindo && (longeNaHorizontal || liderMaisAlto))
+        if (alturaAcimaDoLimite && (!ignorarAlturaQuandoLiderPula || liderNoChao))
+        {
+            timerLiderEmPlataforma += Time.deltaTime;
+        }
+        else
+        {
+            timerLiderEmPlataforma = 0f;
+        }
+
+        bool liderEmPlataformaAlta = timerLiderEmPlataforma >= tempoConfirmacaoPlataforma;
+        bool longeNaHorizontal = distanciaPlana > (distanciaParaSeguir + margemParaRecomecar);
+        bool precisaSubirPlataforma = liderEmPlataformaAlta && distanciaPlana > distanciaMinimaDebaixoLider;
+
+        if (!estaSeguindo && (longeNaHorizontal || precisaSubirPlataforma))
         {
             estaSeguindo = true;
         }
-        else if (estaSeguindo && distanciaPlana <= distanciaParaSeguir && !liderMaisAlto)
+        else if (estaSeguindo && !precisaSubirPlataforma && distanciaPlana <= distanciaParaSeguir)
+        {
+            estaSeguindo = false;
+        }
+        else if (estaSeguindo && liderEmPlataformaAlta && distanciaPlana <= distanciaMinimaDebaixoLider)
         {
             estaSeguindo = false;
         }
@@ -307,12 +346,12 @@ public class CompanheiroAI : MonoBehaviour
                 AtualizarCaminhoNavMesh(liderAtual.position);
             }
 
-            Vector3 direcaoDesejada = ObterDirecaoDoCaminho(liderAtual.position, liderMaisAlto);
+            Vector3 direcaoDesejada = ObterDirecaoDoCaminho(liderAtual.position, precisaSubirPlataforma);
 
-            VerificarNecessidadeDePulo(direcaoDesejada, liderAtual, liderMaisAlto);
+            VerificarNecessidadeDePulo(direcaoDesejada, liderAtual, precisaSubirPlataforma);
 
             float fatorVelocidade = Mathf.Clamp01((distanciaPlana - distanciaParaSeguir) / Mathf.Max(0.1f, zonaDesaceleracao));
-            if (liderMaisAlto || !scriptMovimento.isGrounded)
+            if (precisaSubirPlataforma || !scriptMovimento.isGrounded)
             {
                 fatorVelocidade = 1f;
             }
@@ -451,7 +490,9 @@ public class CompanheiroAI : MonoBehaviour
     private void PararMovimentoIA()
     {
         estaSeguindo = false;
+        timerLiderEmPlataforma = 0f;
         inimigoAlvo = null;
+        if (scriptCombate != null) scriptCombate.DefinirAlvoExternoIA(null);
         direcaoSuavizada = Vector3.zero;
         velocidadeSuavizacao = Vector3.zero;
         scriptMovimento.inputFakeAtivo = false;
@@ -464,10 +505,15 @@ public class CompanheiroAI : MonoBehaviour
         if (liderAtual != null && liderAtual.gameObject.activeInHierarchy)
         {
             IdentidadePersonagem idAlvo = liderAtual.GetComponent<IdentidadePersonagem>();
-            if (idAlvo != null && idAlvo.isPlayerControlled) return;
+            if (idAlvo != null && idAlvo.isPlayerControlled)
+            {
+                if (movimentoLider == null) movimentoLider = liderAtual.GetComponent<PlayerMovement>();
+                return;
+            }
         }
 
         liderAtual = null;
+        movimentoLider = null;
         IdentidadePersonagem[] todosPersonagens = FindObjectsByType<IdentidadePersonagem>(FindObjectsSortMode.None);
 
         foreach (IdentidadePersonagem p in todosPersonagens)
@@ -475,6 +521,7 @@ public class CompanheiroAI : MonoBehaviour
             if (p != null && p.gameObject.activeInHierarchy && p.isPlayerControlled && p != this.identidade)
             {
                 liderAtual = p.transform;
+                movimentoLider = p.GetComponent<PlayerMovement>();
                 break;
             }
         }
@@ -493,6 +540,15 @@ public class CompanheiroAI : MonoBehaviour
 
         Gizmos.color = Color.cyan;
         Gizmos.DrawLine(posPe + Vector3.up * alturaMaximaPulo, posPe + Vector3.up * alturaMaximaPulo + dirOlhar * distanciaDeteccaoObstaculo);
+
+        if (mostrarGizmoSeguimento)
+        {
+            Gizmos.color = new Color(0.2f, 1f, 0.3f, 0.55f);
+            Gizmos.DrawWireSphere(transform.position, distanciaParaSeguir);
+
+            Gizmos.color = new Color(1f, 1f, 1f, 0.3f);
+            Gizmos.DrawWireSphere(transform.position, distanciaParaSeguir + margemParaRecomecar);
+        }
 
         if (mostrarGizmoCombateIA && ativarCaoDeGuarda)
         {

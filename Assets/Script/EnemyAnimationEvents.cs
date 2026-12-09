@@ -3,9 +3,15 @@ using UnityEngine;
 public class EnemyAnimationEvents : MonoBehaviour
 {
     [Header("Ligação com o Cérebro")]
-    public UniversalEnemy scriptInimigo; // Arrasta o objeto pai (Root) do inimigo para aqui
+    public UniversalEnemy scriptInimigo;
 
-    // --- REPASSA OS EVENTOS DE ANIMAÇÃO PARA O CÉREBRO ---
+    void Awake()
+    {
+        if (scriptInimigo == null)
+        {
+            scriptInimigo = GetComponentInParent<UniversalEnemy>();
+        }
+    }
 
     public void AnimEvent_LigarHitbox()
     {
@@ -25,5 +31,15 @@ public class EnemyAnimationEvents : MonoBehaviour
     public void AnimEvent_FimDoAtaque()
     {
         if (scriptInimigo != null) scriptInimigo.AnimEvent_FimDoAtaque();
+    }
+
+    public void AnimEvent_IniciarSalto()
+    {
+        if (scriptInimigo != null) scriptInimigo.AnimEvent_IniciarSalto();
+    }
+
+    public void AnimEvent_FimDoJumpAttack()
+    {
+        if (scriptInimigo != null) scriptInimigo.AnimEvent_FimDoJumpAttack();
     }
 }

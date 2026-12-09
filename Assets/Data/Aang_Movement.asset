@@ -27,3 +27,6 @@ MonoBehaviour:
   maxBankAngle: 40
   airScooterSpeed: 30
   mountJumpForce: 25
+  podePuloDuplo: 1
+  podePlanar: 0
+  podeAirScooter: 1

@@ -12,15 +12,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b036a527487ac484bb9a203b7231d55a, type: 3}
   m_Name: EnemyData
   m_EditorClassIdentifier: Assembly-CSharp::EnemyData
-  vidaMaxima: 80
+  vidaMaxima: 40
   tempoStunDano: 0.8
   velocidadePatrulha: 20
   tempoDeEsperaNoPonto: 2
   olharAoRedorNoPonto: 1
-  raioSuspeita: 15
-  anguloSuspeita: 165
-  raioVisao: 12
-  anguloVisao: 63
+  raioSuspeita: 70.5
+  anguloSuspeita: 324
+  raioVisao: 70.2
+  anguloVisao: 162
   tempoParaDescobrir: 2
   raioFuga: 25
   danoMelee: 0.5

@@ -13,6 +13,9 @@ public class IdentidadePersonagem : MonoBehaviour
     public PersonagemID idDoPersonagem = PersonagemID.Aang;
     public bool isPlayerControlled = false;
 
+    [Header("Estado Avatar")]
+    public bool emEstadoAvatar = false;
+
     [Header("Câmera e Feedback")]
     public Transform pontoDeCamera;
     public ParticleSystem particulaSimboloChao;

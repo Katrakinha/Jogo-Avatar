@@ -1,16 +1,21 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using Unity.Cinemachine;
-using System.Collections.Generic;
-using System.Collections; // Necessário para a Coroutine de viagem da Navi
 
 public class GerenciadorDeGrupo : MonoBehaviour
 {
+    public static GerenciadorDeGrupo Instance { get; private set; }
+
+    public event Action<IdentidadePersonagem> AoTrocarPersonagem;
+
     [Header("Atores do Palco")]
     public List<IdentidadePersonagem> personagensNaParty;
 
     [Header("Direção de Câmera")]
-    public CinemachineCamera cameraDoJogo; 
+    public CinemachineCamera cameraDoJogo;
 
     [Header("Controle")]
     public InputActionReference controleTrocarPersonagem;
@@ -22,22 +27,55 @@ public class GerenciadorDeGrupo : MonoBehaviour
     public float tempoDeVoo = 0.5f;
 
     private int indiceAtual = 0;
-    private bool trocando = false; // Trava para não bugar se apertar Triângulo muito rápido
+    private bool trocando = false;
+
+    public IdentidadePersonagem PersonagemAtivo
+    {
+        get
+        {
+            if (personagensNaParty == null || personagensNaParty.Count == 0) return null;
+            if (indiceAtual < 0 || indiceAtual >= personagensNaParty.Count) return null;
+            return personagensNaParty[indiceAtual];
+        }
+    }
+
+    void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        Instance = this;
+    }
 
     void Start()
     {
-        if (particulaNavi != null) particulaNavi.Stop(); // Garante que a Navi comece invisível
-        AtivarPersonagem(indiceAtual, false); // O false significa: não toque efeitos visuais no começo do jogo
+        if (particulaNavi != null) particulaNavi.Stop();
+        if (personagensNaParty != null && personagensNaParty.Count > 0)
+        {
+            AtivarPersonagem(indiceAtual, false);
+        }
     }
 
-    void OnEnable() { if (controleTrocarPersonagem != null) controleTrocarPersonagem.action.Enable(); }
-    void OnDisable() { if (controleTrocarPersonagem != null) controleTrocarPersonagem.action.Disable(); }
+    void OnEnable()
+    {
+        if (controleTrocarPersonagem != null) controleTrocarPersonagem.action.Enable();
+    }
+
+    void OnDisable()
+    {
+        if (controleTrocarPersonagem != null) controleTrocarPersonagem.action.Disable();
+    }
 
     void Update()
     {
+        if (!GameplayLockManager.EstaLiberado(MecanicaJogo.TrocaPersonagem)) return;
+
         if (controleTrocarPersonagem != null && controleTrocarPersonagem.action.WasPressedThisFrame())
         {
-            if (!trocando) 
+            if (!trocando)
             {
                 TrocarParaProximo();
             }
@@ -46,8 +84,10 @@ public class GerenciadorDeGrupo : MonoBehaviour
 
     private void TrocarParaProximo()
     {
+        if (personagensNaParty == null || personagensNaParty.Count <= 1) return;
+
         int indiceAntigo = indiceAtual;
-        
+
         indiceAtual++;
         if (indiceAtual >= personagensNaParty.Count)
         {
@@ -57,18 +97,18 @@ public class GerenciadorDeGrupo : MonoBehaviour
         IdentidadePersonagem liderAntigo = personagensNaParty[indiceAntigo];
         IdentidadePersonagem novoLider = personagensNaParty[indiceAtual];
 
-        // Se a Navi existir, inicia o voo mágico!
-        if (particulaNavi != null && liderAntigo != null && novoLider != null)
+        if (particulaNavi != null && liderAntigo != null && novoLider != null && liderAntigo.pontoDeCamera != null && novoLider.pontoDeCamera != null)
         {
             StartCoroutine(VooDaNavi(liderAntigo.pontoDeCamera.position, novoLider));
         }
 
         AtivarPersonagem(indiceAtual, true);
+        AoTrocarPersonagem?.Invoke(novoLider);
     }
 
     private void AtivarPersonagem(int indiceParaAtivar, bool tocarEfeitoVisual)
     {
-        if (personagensNaParty.Count == 0) return;
+        if (personagensNaParty == null || personagensNaParty.Count == 0) return;
 
         for (int i = 0; i < personagensNaParty.Count; i++)
         {
@@ -86,18 +126,16 @@ public class GerenciadorDeGrupo : MonoBehaviour
             cameraDoJogo.LookAt = liderAtivo.pontoDeCamera;
         }
 
-        // Se não tiver a Navi (ou se for só a troca na mesma hora), acende o chão direto
-        if (tocarEfeitoVisual && particulaNavi == null)
+        if (tocarEfeitoVisual && particulaNavi == null && liderAtivo != null)
         {
             if (liderAtivo.particulaSimboloChao != null) liderAtivo.particulaSimboloChao.Play();
         }
     }
 
-    // A viagem cinematográfica da bolinha
     private IEnumerator VooDaNavi(Vector3 posicaoInicial, IdentidadePersonagem destino)
     {
         trocando = true;
-        
+
         particulaNavi.transform.position = posicaoInicial;
         particulaNavi.Play();
 
@@ -105,22 +143,24 @@ public class GerenciadorDeGrupo : MonoBehaviour
 
         while (tempoDecorrido < tempoDeVoo)
         {
+            if (destino == null || destino.pontoDeCamera == null) break;
+
             tempoDecorrido += Time.deltaTime;
             float porcentagem = tempoDecorrido / tempoDeVoo;
-
-            // Faz a curva de velocidade da Navi (começa rápido, freia no final)
             float suavizacao = Mathf.SmoothStep(0f, 1f, porcentagem);
 
             particulaNavi.transform.position = Vector3.Lerp(posicaoInicial, destino.pontoDeCamera.position, suavizacao);
-            
-            yield return null; // Espera o próximo frame
+
+            yield return null;
         }
 
-        particulaNavi.Stop(); // Para de soltar as bolinhas (o rastro some naturalmente)
-        
-        // Quando a Navi chega no peito do novo boneco, o símbolo bate no chão!
-        if (destino.particulaSimboloChao != null) destino.particulaSimboloChao.Play();
-        
+        particulaNavi.Stop();
+
+        if (destino != null && destino.particulaSimboloChao != null)
+        {
+            destino.particulaSimboloChao.Play();
+        }
+
         trocando = false;
     }
 }

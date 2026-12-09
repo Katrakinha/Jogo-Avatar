@@ -1,23 +1,30 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Events;
 
 public class PortaoManivela : MonoBehaviour
 {
     [Header("Controles")]
     public InputActionReference controleInteracao;
 
+    [Header("Área de Interação")]
+    public float raioDeInteracao = 4.5f;
+    public Vector3 offsetCentroInteracao = Vector3.zero;
+
+    [Header("Trava de Construção (Opcional)")]
+    public LegoBuilder legoBuilderDaManivela;
+
     [Header("Animação do Jogador (Dobra de Ar)")]
     public Animator animadorJogador;
-    public string parametroGirando = "isBendingCrank"; 
+    public string parametroGirando = "isBendingCrank";
 
     [Header("Efeitos Visuais (VFX)")]
-    [Tooltip("Arraste o efeito de Tornado que já está posicionado na sua cena para cá.")]
     public GameObject efeitoTornadoVFX;
 
     [Header("Mecânica da Manivela")]
     public float tempoParaAbrirTotal = 3f;
     public Vector3 eixoDeGiro = new Vector3(0, 1, 0);
-    
+
     [Header("Referências do Portão")]
     public Transform barrasBaixo;
     public Transform pivotBarrasCima;
@@ -31,117 +38,181 @@ public class PortaoManivela : MonoBehaviour
     public Vector3 eixoDeEsmagamento = new Vector3(0, 1, 0);
     public float escalaFinalCima = 0.1f;
 
-    // Memória para não quebrar a malha original
+    [Header("Eventos")]
+    public UnityEvent aoAbrirPortao;
+
     private Vector3 posInicialBaixo;
     private Vector3 escalaInicialCima;
 
-    private bool jogadorPerto = false;
     private bool portaoAberto = false;
-    private bool fase1Concluida = false; 
-    private float progressoGiro = 0f; 
-    
+    private bool fase1Concluida = false;
+    private float progressoGiro = 0f;
     private bool interagindoAgora = false;
 
-    // Referências do jogador pegas automaticamente no Trigger
+    private IdentidadePersonagem[] personagensDaCena;
+    private IdentidadePersonagem jogadorAtualId;
     private Transform jogadorTransform;
     private PlayerMovement jogadorMovimento;
     private Rigidbody jogadorRb;
+    private Animator animadorAtivo;
 
-    void OnEnable() 
-    { 
-        if (controleInteracao != null) controleInteracao.action.Enable(); 
+    void OnEnable()
+    {
+        if (controleInteracao != null) controleInteracao.action.Enable();
     }
-    
-    void OnDisable() 
-    { 
-        if (controleInteracao != null) controleInteracao.action.Disable(); 
+
+    void OnDisable()
+    {
+        if (interagindoAgora) PararInteracao();
+        if (controleInteracao != null) controleInteracao.action.Disable();
     }
 
     void Start()
     {
+        if (legoBuilderDaManivela == null) legoBuilderDaManivela = GetComponentInParent<LegoBuilder>();
         if (barrasBaixo != null) posInicialBaixo = barrasBaixo.localPosition;
         if (pivotBarrasCima != null) escalaInicialCima = pivotBarrasCima.localScale;
-
-        // Garante que o tornado comece invisível
         if (efeitoTornadoVFX != null) efeitoTornadoVFX.SetActive(false);
+
+        personagensDaCena = FindObjectsByType<IdentidadePersonagem>(FindObjectsSortMode.None);
     }
 
     void Update()
     {
-        if (jogadorPerto && !portaoAberto && controleInteracao != null)
+        if (portaoAberto) return;
+
+        if (legoBuilderDaManivela != null && !legoBuilderDaManivela.estaConstruido)
         {
-            if (controleInteracao.action.IsPressed())
+            if (interagindoAgora) PararInteracao();
+            return;
+        }
+
+        if (controleInteracao == null) return;
+
+        bool botaoSegurado = controleInteracao.action.IsPressed();
+
+        if (interagindoAgora)
+        {
+            bool liderAindaAtivo = jogadorAtualId == null || jogadorAtualId.isPlayerControlled;
+
+            if (!botaoSegurado || !liderAindaAtivo)
             {
-                if (!interagindoAgora)
-                {
-                    interagindoAgora = true;
-                    if (animadorJogador != null) animadorJogador.SetBool(parametroGirando, true);
-                    
-                    // LIGA O TORNADO!
-                    if (efeitoTornadoVFX != null) efeitoTornadoVFX.SetActive(true);
-
-                    // TRAVA A MOVIMENTAÇÃO
-                    if (jogadorMovimento != null) jogadorMovimento.enabled = false;
-                    if (jogadorRb != null) jogadorRb.linearVelocity = new Vector3(0, jogadorRb.linearVelocity.y, 0);
-                }
-                
-                // FAZ O JOGADOR OLHAR PARA A MANIVELA
-                if (jogadorTransform != null)
-                {
-                    Vector3 direcaoAlvo = transform.position - jogadorTransform.position;
-                    direcaoAlvo.y = 0; 
-
-                    if (direcaoAlvo != Vector3.zero)
-                    {
-                        Quaternion rotacaoAlvo = Quaternion.LookRotation(direcaoAlvo);
-                        jogadorTransform.rotation = Quaternion.Slerp(jogadorTransform.rotation, rotacaoAlvo, 10f * Time.deltaTime);
-                    }
-                }
-                
-                AbrirPortao();
+                PararInteracao();
+                return;
             }
-            else
+
+            if (jogadorRb != null)
             {
-                if (interagindoAgora) PararInteracao();
+                jogadorRb.linearVelocity = new Vector3(0f, jogadorRb.linearVelocity.y, 0f);
+            }
+
+            if (jogadorTransform != null)
+            {
+                Vector3 centro = transform.position + offsetCentroInteracao;
+                Vector3 direcaoAlvo = centro - jogadorTransform.position;
+                direcaoAlvo.y = 0f;
+
+                if (direcaoAlvo.sqrMagnitude > 0.001f)
+                {
+                    Quaternion rotacaoAlvo = Quaternion.LookRotation(direcaoAlvo);
+                    jogadorTransform.rotation = Quaternion.Slerp(jogadorTransform.rotation, rotacaoAlvo, 10f * Time.deltaTime);
+                }
+            }
+
+            AbrirPortao();
+            return;
+        }
+
+        if (botaoSegurado)
+        {
+            IdentidadePersonagem liderPerto = ObterLiderNaArea();
+            if (liderPerto != null)
+            {
+                IniciarInteracao(liderPerto);
             }
         }
-        else if (interagindoAgora) 
+    }
+
+    private IdentidadePersonagem ObterLiderNaArea()
+    {
+        if (personagensDaCena == null || personagensDaCena.Length == 0)
         {
-            PararInteracao();
+            personagensDaCena = FindObjectsByType<IdentidadePersonagem>(FindObjectsSortMode.None);
+        }
+
+        Vector3 centro = transform.position + offsetCentroInteracao;
+        Vector2 centroPlano = new Vector2(centro.x, centro.z);
+
+        for (int i = 0; i < personagensDaCena.Length; i++)
+        {
+            IdentidadePersonagem p = personagensDaCena[i];
+            if (p == null || !p.isPlayerControlled) continue;
+
+            Vector2 posPlayerPlano = new Vector2(p.transform.position.x, p.transform.position.z);
+            if (Vector2.Distance(posPlayerPlano, centroPlano) <= raioDeInteracao)
+            {
+                return p;
+            }
+        }
+
+        return null;
+    }
+
+    private void IniciarInteracao(IdentidadePersonagem lider)
+    {
+        interagindoAgora = true;
+        jogadorAtualId = lider;
+        jogadorTransform = lider.transform;
+        jogadorMovimento = lider.GetComponent<PlayerMovement>();
+        jogadorRb = lider.GetComponent<Rigidbody>();
+
+        animadorAtivo = lider.GetComponentInChildren<Animator>();
+        if (animadorAtivo == null) animadorAtivo = animadorJogador;
+
+        if (animadorAtivo != null) animadorAtivo.SetBool(parametroGirando, true);
+        if (efeitoTornadoVFX != null) efeitoTornadoVFX.SetActive(true);
+        if (jogadorMovimento != null)
+        {
+            jogadorMovimento.currentSpeed = 0f;
+            jogadorMovimento.enabled = false;
+        }
+        if (jogadorRb != null)
+        {
+            jogadorRb.linearVelocity = new Vector3(0f, jogadorRb.linearVelocity.y, 0f);
         }
     }
 
     private void PararInteracao()
     {
         interagindoAgora = false;
-        if (animadorJogador != null) animadorJogador.SetBool(parametroGirando, false);
-        
-        // DESLIGA O TORNADO
-        if (efeitoTornadoVFX != null) efeitoTornadoVFX.SetActive(false);
 
-        // DESTRAVA A MOVIMENTAÇÃO
+        if (animadorAtivo != null) animadorAtivo.SetBool(parametroGirando, false);
+        if (animadorJogador != null) animadorJogador.SetBool(parametroGirando, false);
+        if (efeitoTornadoVFX != null) efeitoTornadoVFX.SetActive(false);
         if (jogadorMovimento != null) jogadorMovimento.enabled = true;
+
+        jogadorAtualId = null;
+        jogadorTransform = null;
+        jogadorMovimento = null;
+        jogadorRb = null;
+        animadorAtivo = null;
     }
 
     private void AbrirPortao()
     {
-        progressoGiro += Time.deltaTime / tempoParaAbrirTotal;
-        progressoGiro = Mathf.Clamp01(progressoGiro); 
+        progressoGiro += Time.deltaTime / Mathf.Max(0.1f, tempoParaAbrirTotal);
+        progressoGiro = Mathf.Clamp01(progressoGiro);
 
-        // 1. MANIVELA
         transform.localRotation = Quaternion.Euler(eixoDeGiro * (progressoGiro * 360f));
 
-        // 2. FASE 1 (0 a 180º)
         if (progressoGiro <= 0.5f)
         {
-            float tempoSubida = progressoGiro / 0.5f; 
-            
+            float tempoSubida = progressoGiro / 0.5f;
             if (barrasBaixo != null)
             {
                 barrasBaixo.localPosition = posInicialBaixo + (eixoDeSubida * (distanciaSubida * tempoSubida));
             }
         }
-        // 3. FASE 2 (180º a 360º)
         else
         {
             if (!fase1Concluida && barrasBaixo != null)
@@ -164,36 +235,23 @@ public class PortaoManivela : MonoBehaviour
             }
         }
 
-        // TERMINOU DE ABRIR
         if (progressoGiro >= 1f)
         {
             portaoAberto = true;
-            PararInteracao(); 
+            PararInteracao();
 
             if (colisorPortao != null)
             {
                 colisorPortao.enabled = false;
             }
+
+            aoAbrirPortao?.Invoke();
         }
     }
 
-    private void OnTriggerEnter(Collider other)
+    void OnDrawGizmosSelected()
     {
-        if (other.CompareTag("Player") && !portaoAberto) 
-        {
-            jogadorPerto = true;
-            
-            jogadorTransform = other.transform;
-            jogadorMovimento = other.GetComponent<PlayerMovement>();
-            jogadorRb = other.GetComponent<Rigidbody>();
-        }
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        if (other.CompareTag("Player")) 
-        {
-            jogadorPerto = false;
-        }
+        Gizmos.color = Color.green;
+        Gizmos.DrawWireSphere(transform.position + offsetCentroInteracao, raioDeInteracao);
     }
 }

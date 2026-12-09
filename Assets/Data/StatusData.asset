@@ -14,5 +14,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AvatarStatusData
   coracoesMaximos: 3
   vidaAtual: 3
-  pedacosParaNovoCoracao: 2
+  pedacosParaNovoCoracao: 4
   pedacosAtuais: 0
