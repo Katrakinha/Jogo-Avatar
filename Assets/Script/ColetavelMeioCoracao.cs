@@ -8,6 +8,14 @@ public class ColetavelMeioCoracao : MonoBehaviour
     [Header("Estado Inicial")]
     [SerializeField] private bool iniciarEscondido = true;
     [SerializeField] private GameObject visualMeioCoracao;
+    [SerializeField] private bool desativarColisoresDoVisualInstanciado = true;
+
+    [Header("Ajuste de Escala (Ao Vivo no Play)")]
+    [SerializeField] private bool usarBaseOriginalDoPrefab = true;
+    [SerializeField, Min(0.001f)] private float escalaGeral = 1f;
+    [SerializeField, Range(0.1f, 3f)] private float ajusteEixoX = 1f;
+    [SerializeField, Range(0.1f, 3f)] private float ajusteEixoY = 1f;
+    [SerializeField, Range(0.1f, 3f)] private float ajusteEixoZ = 1f;
 
     [Header("Integracao com Vida (AvatarStatusData)")]
     [SerializeField] private bool concederPedacoNoPlayerStatus = true;
@@ -31,7 +39,9 @@ public class ColetavelMeioCoracao : MonoBehaviour
     [SerializeField] private bool mostrarGizmos = true;
 
     private Collider colisor;
+    private GameObject visualInstancia;
     private CilindroTutorialController cilindroDono;
+    private Coroutine rotinaRevelar;
     private Vector3 posicaoFinal;
     private Vector3 escalaOriginal;
     private bool disponivelParaColeta;
@@ -49,6 +59,17 @@ public class ColetavelMeioCoracao : MonoBehaviour
         else
         {
             disponivelParaColeta = true;
+            AplicarEscalaAtual();
+        }
+    }
+
+    private void OnValidate()
+    {
+        escalaGeral = Mathf.Max(0.001f, escalaGeral);
+
+        if (Application.isPlaying && disponivelParaColeta && !jaColetado)
+        {
+            AplicarEscalaAtual();
         }
     }
 
@@ -62,23 +83,70 @@ public class ColetavelMeioCoracao : MonoBehaviour
             colisor.isTrigger = true;
         }
 
-        if (visualMeioCoracao == null)
+        if (visualMeioCoracao != null)
         {
-            visualMeioCoracao = gameObject;
+            if (!visualMeioCoracao.scene.IsValid())
+            {
+                visualInstancia = Instantiate(visualMeioCoracao, transform, false);
+                visualInstancia.name = visualMeioCoracao.name + "_Instancia";
+                visualInstancia.transform.localPosition = Vector3.zero;
+
+                if (desativarColisoresDoVisualInstanciado)
+                {
+                    Collider[] colsVisuais = visualInstancia.GetComponentsInChildren<Collider>(true);
+                    for (int i = 0; i < colsVisuais.Length; i++)
+                    {
+                        colsVisuais[i].enabled = false;
+                    }
+                }
+            }
+            else
+            {
+                visualInstancia = visualMeioCoracao;
+            }
+        }
+        else
+        {
+            visualInstancia = gameObject;
         }
 
         posicaoFinal = transform.position;
-        escalaOriginal = visualMeioCoracao.transform.localScale;
+        escalaOriginal = visualInstancia.transform.localScale;
+        if (escalaOriginal.sqrMagnitude < 0.0001f)
+        {
+            escalaOriginal = Vector3.one;
+        }
+
         inicializado = true;
     }
 
     private void Update()
     {
-        if (!disponivelParaColeta || jaColetado) return;
+        if (!disponivelParaColeta || jaColetado || visualInstancia == null) return;
+
+        AplicarEscalaAtual();
 
         float deslocamentoY = Mathf.Sin(Time.time * velocidadeFlutuacao) * amplitudeFlutuacao;
         transform.position = posicaoFinal + Vector3.up * deslocamentoY;
-        visualMeioCoracao.transform.Rotate(Vector3.up, velocidadeRotacao * Time.deltaTime, Space.World);
+        visualInstancia.transform.Rotate(Vector3.up, velocidadeRotacao * Time.deltaTime, Space.World);
+    }
+
+    private Vector3 ObterEscalaFinal()
+    {
+        Vector3 baseEscala = usarBaseOriginalDoPrefab ? escalaOriginal : Vector3.one;
+        float geral = Mathf.Max(0.001f, escalaGeral);
+
+        return new Vector3(
+            baseEscala.x * geral * ajusteEixoX,
+            baseEscala.y * geral * ajusteEixoY,
+            baseEscala.z * geral * ajusteEixoZ
+        );
+    }
+
+    private void AplicarEscalaAtual()
+    {
+        if (visualInstancia == null) return;
+        visualInstancia.transform.localScale = ObterEscalaFinal();
     }
 
     public void EsconderImediato()
@@ -86,18 +154,27 @@ public class ColetavelMeioCoracao : MonoBehaviour
         Inicializar();
         disponivelParaColeta = false;
 
+        if (rotinaRevelar != null)
+        {
+            StopCoroutine(rotinaRevelar);
+            rotinaRevelar = null;
+        }
+
         if (colisor != null)
         {
             colisor.enabled = false;
         }
 
-        if (visualMeioCoracao != gameObject)
+        if (visualInstancia != null)
         {
-            visualMeioCoracao.SetActive(false);
-        }
-        else
-        {
-            visualMeioCoracao.transform.localScale = Vector3.zero;
+            if (visualInstancia != gameObject)
+            {
+                visualInstancia.SetActive(false);
+            }
+            else
+            {
+                visualInstancia.transform.localScale = Vector3.zero;
+            }
         }
     }
 
@@ -109,12 +186,17 @@ public class ColetavelMeioCoracao : MonoBehaviour
         if (jaColetado) return;
 
         gameObject.SetActive(true);
-        if (visualMeioCoracao != gameObject)
+        if (visualInstancia != null && visualInstancia != gameObject)
         {
-            visualMeioCoracao.SetActive(true);
+            visualInstancia.SetActive(true);
         }
 
-        StartCoroutine(RotinaRevelar());
+        if (rotinaRevelar != null)
+        {
+            StopCoroutine(rotinaRevelar);
+        }
+
+        rotinaRevelar = StartCoroutine(RotinaRevelar());
     }
 
     private IEnumerator RotinaRevelar()
@@ -126,7 +208,11 @@ public class ColetavelMeioCoracao : MonoBehaviour
 
         Vector3 posInicio = posicaoFinal + Vector3.down * alturaSubidaInicial;
         transform.position = posInicio;
-        visualMeioCoracao.transform.localScale = Vector3.zero;
+
+        if (visualInstancia != null)
+        {
+            visualInstancia.transform.localScale = Vector3.zero;
+        }
 
         float tempo = 0f;
         while (tempo < duracaoSubida)
@@ -136,13 +222,18 @@ public class ColetavelMeioCoracao : MonoBehaviour
             float suave = Mathf.SmoothStep(0f, 1f, t);
 
             transform.position = Vector3.Lerp(posInicio, posicaoFinal, suave);
-            visualMeioCoracao.transform.localScale = Vector3.Lerp(Vector3.zero, escalaOriginal, suave);
-            visualMeioCoracao.transform.Rotate(Vector3.up, velocidadeRotacao * 2f * Time.deltaTime, Space.World);
+
+            if (visualInstancia != null)
+            {
+                visualInstancia.transform.localScale = Vector3.Lerp(Vector3.zero, ObterEscalaFinal(), suave);
+                visualInstancia.transform.Rotate(Vector3.up, velocidadeRotacao * 2f * Time.deltaTime, Space.World);
+            }
+
             yield return null;
         }
 
         transform.position = posicaoFinal;
-        visualMeioCoracao.transform.localScale = escalaOriginal;
+        AplicarEscalaAtual();
 
         if (colisor != null)
         {
@@ -150,6 +241,7 @@ public class ColetavelMeioCoracao : MonoBehaviour
         }
 
         disponivelParaColeta = true;
+        rotinaRevelar = null;
     }
 
     private void OnTriggerEnter(Collider other)
@@ -201,13 +293,16 @@ public class ColetavelMeioCoracao : MonoBehaviour
             audioSource.PlayOneShot(somColetar);
         }
 
-        if (visualMeioCoracao != gameObject)
+        if (visualInstancia != null)
         {
-            visualMeioCoracao.SetActive(false);
-        }
-        else
-        {
-            visualMeioCoracao.transform.localScale = Vector3.zero;
+            if (visualInstancia != gameObject)
+            {
+                visualInstancia.SetActive(false);
+            }
+            else
+            {
+                visualInstancia.transform.localScale = Vector3.zero;
+            }
         }
 
         aoColetar?.Invoke();
@@ -216,6 +311,16 @@ public class ColetavelMeioCoracao : MonoBehaviour
         {
             cilindroDono.NotificarRecompensaColetada();
         }
+    }
+
+    [ContextMenu("Testar Revelar Agora")]
+    private void ContextTestarRevelar()
+    {
+        if (!Application.isPlaying) return;
+
+        jaColetado = false;
+        EsconderImediato();
+        RevelarParaColeta(cilindroDono);
     }
 
     private void OnDrawGizmosSelected()

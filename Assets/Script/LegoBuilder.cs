@@ -42,7 +42,6 @@ public class LegoBuilder : MonoBehaviour
         public Transform transform;
         public Vector3 posOriginal;
         public Quaternion rotOriginal;
-
         public Vector3 posBaguncadaBase;
         public float offsetTempo;
         public float velPulo;
@@ -60,12 +59,25 @@ public class LegoBuilder : MonoBehaviour
 
     void OnEnable()
     {
-        if (controleConstruir != null) controleConstruir.action.Enable();
+        if (controleConstruir != null && controleConstruir.action != null)
+        {
+            controleConstruir.action.Enable();
+        }
+
+        AtualizarListaPersonagensDaCena();
     }
 
     void OnDisable()
     {
-        if (controleConstruir != null) controleConstruir.action.Disable();
+        if (construindoAgora)
+        {
+            PararConstrucao();
+        }
+
+        if (controleConstruir != null && controleConstruir.action != null)
+        {
+            controleConstruir.action.Disable();
+        }
     }
 
     void Start()
@@ -73,13 +85,19 @@ public class LegoBuilder : MonoBehaviour
         if (colisorFinal == null) colisorFinal = GetComponent<Collider>();
         if (colisorFinal != null) colisorFinal.enabled = false;
 
+        AtualizarListaPersonagensDaCena();
+        MemorizarEBaguncar();
+    }
+
+    private void AtualizarListaPersonagensDaCena()
+    {
+        personagensDaCena.RemoveAll(p => p == null);
+
         if (personagensDaCena.Count == 0)
         {
             IdentidadePersonagem[] encontrados = FindObjectsByType<IdentidadePersonagem>(FindObjectsSortMode.None);
             personagensDaCena.AddRange(encontrados);
         }
-
-        MemorizarEBaguncar();
     }
 
     private void MemorizarEBaguncar()
@@ -157,8 +175,23 @@ public class LegoBuilder : MonoBehaviour
             }
         }
 
-        if (controleConstruir != null && !estaConstruido && !finalizandoConstrucao)
+        if (GameplayLockManager.Instance != null &&
+            (GameplayLockManager.Instance.EmCutscene || !GameplayLockManager.EstaLiberado(MecanicaJogo.InteracaoConstrucao)))
         {
+            if (construindoAgora)
+            {
+                PararConstrucao();
+            }
+            return;
+        }
+
+        if (controleConstruir != null && controleConstruir.action != null && !estaConstruido && !finalizandoConstrucao)
+        {
+            if (!controleConstruir.action.enabled)
+            {
+                controleConstruir.action.Enable();
+            }
+
             IdentidadePersonagem liderValido = ObterConstrutorAtivoNaArea();
 
             if (controleConstruir.action.IsPressed() && liderValido != null)
@@ -184,6 +217,8 @@ public class LegoBuilder : MonoBehaviour
 
     private IdentidadePersonagem ObterConstrutorAtivoNaArea()
     {
+        AtualizarListaPersonagensDaCena();
+
         Vector3 centroPilha = transform.position + deslocamentoDaPilha;
         Vector2 centroPilhaPlano = new Vector2(centroPilha.x, centroPilha.z);
 

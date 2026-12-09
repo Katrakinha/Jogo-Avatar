@@ -5,14 +5,16 @@ using UnityEngine.InputSystem;
 
 public enum AcaoTutorialHUD
 {
-    Mover,
-    Camera,
-    Pular,
-    TrocarPersonagem,
-    InteragirConstruir,
-    MirarChicote,
-    Atacar,
-    LockOn
+    Mover = 0,
+    Camera = 1,
+    Pular = 2,
+    TrocarPersonagem = 3,
+    InteragirConstruir = 4,
+    AtivarDobra = 5,
+    Atacar = 6,
+    LockOn = 7,
+    PuxarDobra = 8,
+    SegurarInteragir = 9
 }
 
 public enum TipoLeituraInputHUD

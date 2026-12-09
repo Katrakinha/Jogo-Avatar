@@ -26,6 +26,7 @@ public class PlayerWaterHook : MonoBehaviour
     public float grossuraChicoteXZ = 0.35f;
     public bool dividirEscalaYPorDois = true;
 
+    public bool EstaSegurandoMira => isAiming;
     public bool EstaUsandoGancho => isHooked && alvoAtual != null;
     public bool EstaMirandoEmGancho => isAiming && alvoDetectadoNaMira != null;
 

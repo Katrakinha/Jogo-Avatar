@@ -9,8 +9,9 @@ public class TutorialPuzzleKataraHUD : MonoBehaviour
         Nenhuma,
         Oculto,
         TrocarParaKatara,
+        AtivarDobraAgua,
         MirarGancho,
-        AtivarDobra,
+        LancarChicote,
         PuxarGancho,
         ConstruirManivela,
         TrocarParaAang,
@@ -34,8 +35,9 @@ public class TutorialPuzzleKataraHUD : MonoBehaviour
 
     [Header("Comandos HUD Por Etapa")]
     [SerializeField] private List<PedidoComandoHUD> comandosTrocarParaKatara = new List<PedidoComandoHUD>();
+    [SerializeField] private List<PedidoComandoHUD> comandosAtivarDobraAgua = new List<PedidoComandoHUD>();
     [SerializeField] private List<PedidoComandoHUD> comandosMirarGancho = new List<PedidoComandoHUD>();
-    [SerializeField] private List<PedidoComandoHUD> comandosAtivarDobra = new List<PedidoComandoHUD>();
+    [SerializeField] private List<PedidoComandoHUD> comandosLancarChicote = new List<PedidoComandoHUD>();
     [SerializeField] private List<PedidoComandoHUD> comandosPuxarGancho = new List<PedidoComandoHUD>();
     [SerializeField] private List<PedidoComandoHUD> comandosConstruirManivela = new List<PedidoComandoHUD>();
     [SerializeField] private List<PedidoComandoHUD> comandosTrocarParaAang = new List<PedidoComandoHUD>();
@@ -196,7 +198,12 @@ public class TutorialPuzzleKataraHUD : MonoBehaviour
 
         if (waterHookKatara != null && waterHookKatara.EstaMirandoEmGancho)
         {
-            return EtapaTutorialKatara.AtivarDobra;
+            return EtapaTutorialKatara.LancarChicote;
+        }
+
+        if (waterHookKatara != null && waterHookKatara.EstaSegurandoMira)
+        {
+            return EtapaTutorialKatara.MirarGancho;
         }
 
         if (pisouNaArena)
@@ -206,7 +213,7 @@ public class TutorialPuzzleKataraHUD : MonoBehaviour
                 return EtapaTutorialKatara.TrocarParaKatara;
             }
 
-            return EtapaTutorialKatara.MirarGancho;
+            return EtapaTutorialKatara.AtivarDobraAgua;
         }
 
         if (!EhKataraControlada())
@@ -232,11 +239,14 @@ public class TutorialPuzzleKataraHUD : MonoBehaviour
             case EtapaTutorialKatara.TrocarParaKatara:
                 lista = comandosTrocarParaKatara;
                 break;
+            case EtapaTutorialKatara.AtivarDobraAgua:
+                lista = comandosAtivarDobraAgua;
+                break;
             case EtapaTutorialKatara.MirarGancho:
                 lista = comandosMirarGancho;
                 break;
-            case EtapaTutorialKatara.AtivarDobra:
-                lista = comandosAtivarDobra;
+            case EtapaTutorialKatara.LancarChicote:
+                lista = comandosLancarChicote;
                 break;
             case EtapaTutorialKatara.PuxarGancho:
                 lista = comandosPuxarGancho;

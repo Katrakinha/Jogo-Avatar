@@ -35,3 +35,91 @@ MonoBehaviour:
     prefabXbox: {fileID: 4536008881145205551, guid: 302e19b61d0023c46833f9be2a667edc, type: 3}
     prefabSwitch: {fileID: 4536008881145205551, guid: 1758a9363e1042d4fb5990b6897968af, type: 3}
     prefabControleGenerico: {fileID: 4536008881145205551, guid: 103a6f6d48f1745498cd614e1ae2f736, type: 3}
+  - acao: 3
+    textoPadrao: Trocar de Personagem
+    tipoLeitura: 0
+    inputAction: {fileID: 1289910131267671469, guid: f17acbcfa6f77e445aeb765b10750974, type: 3}
+    inputActionSecundaria: {fileID: 0}
+    zonaMorta: 0.05
+    prefabTecladoMouse: {fileID: 4536008881145205551, guid: fccb8953d8825ec458fd78a11f2f856c, type: 3}
+    prefabPlayStation: {fileID: 4536008881145205551, guid: 4bfb4595b26ea634795745afc76a1e33, type: 3}
+    prefabXbox: {fileID: 4536008881145205551, guid: 9b6c8f811e7ab3f4e919353abbd44d95, type: 3}
+    prefabSwitch: {fileID: 4536008881145205551, guid: 218cebe921baf3b4ea340502d99c98e1, type: 3}
+    prefabControleGenerico: {fileID: 4536008881145205551, guid: a8a9bf393782fcb469921babde046b62, type: 3}
+  - acao: 4
+    textoPadrao: Construir
+    tipoLeitura: 0
+    inputAction: {fileID: 2335711808822106987, guid: f17acbcfa6f77e445aeb765b10750974, type: 3}
+    inputActionSecundaria: {fileID: 0}
+    zonaMorta: 0.05
+    prefabTecladoMouse: {fileID: 4536008881145205551, guid: 985c90bf9088af740b6f7e46244861dd, type: 3}
+    prefabPlayStation: {fileID: 4536008881145205551, guid: 9c300b7926a719349835db1102ff4cd3, type: 3}
+    prefabXbox: {fileID: 4536008881145205551, guid: 248996eb41634824cb0e82848094ec95, type: 3}
+    prefabSwitch: {fileID: 4536008881145205551, guid: 847e95df3536a584dbb159410cf161d0, type: 3}
+    prefabControleGenerico: {fileID: 4536008881145205551, guid: 43ac3a0aaf8eb7d42b78d3378a364008, type: 3}
+  - acao: 5
+    textoPadrao: Construir
+    tipoLeitura: 0
+    inputAction: {fileID: 2744267959653407877, guid: f17acbcfa6f77e445aeb765b10750974, type: 3}
+    inputActionSecundaria: {fileID: 0}
+    zonaMorta: 0.05
+    prefabTecladoMouse: {fileID: 4536008881145205551, guid: 2996b2955fe6dc646853f09722f2f662, type: 3}
+    prefabPlayStation: {fileID: 4536008881145205551, guid: ce462c848985865459963634cdb66357, type: 3}
+    prefabXbox: {fileID: 4536008881145205551, guid: a90d6de9c9644a54c83e794b05107a65, type: 3}
+    prefabSwitch: {fileID: 4536008881145205551, guid: 8f7da4e3025648445afd309af39b24ab, type: 3}
+    prefabControleGenerico: {fileID: 4536008881145205551, guid: b2a1b0d5a060c224db670568166afd11, type: 3}
+  - acao: 6
+    textoPadrao: Atacar
+    tipoLeitura: 0
+    inputAction: {fileID: 2302976752701488015, guid: f17acbcfa6f77e445aeb765b10750974, type: 3}
+    inputActionSecundaria: {fileID: 0}
+    zonaMorta: 0.05
+    prefabTecladoMouse: {fileID: 4536008881145205551, guid: ea49903dca6753549ac6f25297a7cadd, type: 3}
+    prefabPlayStation: {fileID: 4536008881145205551, guid: 34082f520d7c4f14fbb61b7d7217e166, type: 3}
+    prefabXbox: {fileID: 4536008881145205551, guid: 71adbaaf1fd8850489b518adfd52d4e6, type: 3}
+    prefabSwitch: {fileID: 4536008881145205551, guid: 9eb65f422d3da0045a8a89f7538c22d4, type: 3}
+    prefabControleGenerico: {fileID: 4536008881145205551, guid: bf43001cac831834eb016ab742ab9577, type: 3}
+  - acao: 7
+    textoPadrao: Travar Mira
+    tipoLeitura: 0
+    inputAction: {fileID: -6847487617983104303, guid: f17acbcfa6f77e445aeb765b10750974, type: 3}
+    inputActionSecundaria: {fileID: 0}
+    zonaMorta: 0.05
+    prefabTecladoMouse: {fileID: 4536008881145205551, guid: 1b60be73690365444bd193353bfe4e1c, type: 3}
+    prefabPlayStation: {fileID: 4536008881145205551, guid: ee75134fcdd7f964194ea305819c4e92, type: 3}
+    prefabXbox: {fileID: 4536008881145205551, guid: ee75134fcdd7f964194ea305819c4e92, type: 3}
+    prefabSwitch: {fileID: 4536008881145205551, guid: ee75134fcdd7f964194ea305819c4e92, type: 3}
+    prefabControleGenerico: {fileID: 4536008881145205551, guid: ee75134fcdd7f964194ea305819c4e92, type: 3}
+  - acao: 8
+    textoPadrao: Puxar
+    tipoLeitura: 0
+    inputAction: {fileID: -8959283625774656355, guid: f17acbcfa6f77e445aeb765b10750974, type: 3}
+    inputActionSecundaria: {fileID: 0}
+    zonaMorta: 0.05
+    prefabTecladoMouse: {fileID: 4536008881145205551, guid: ea49903dca6753549ac6f25297a7cadd, type: 3}
+    prefabPlayStation: {fileID: 4536008881145205551, guid: 5cdc3e46e00a4a3469146fad770db491, type: 3}
+    prefabXbox: {fileID: 4536008881145205551, guid: 2e9e75b462a70864d8be3a30d365443b, type: 3}
+    prefabSwitch: {fileID: 4536008881145205551, guid: 6d44662f18170a9419c6b56526996533, type: 3}
+    prefabControleGenerico: {fileID: 4536008881145205551, guid: d9cc1ec7d26b12a4d8af0d2f105899c6, type: 3}
+  - acao: 9
+    textoPadrao: Segurar para Construir
+    tipoLeitura: 0
+    inputAction: {fileID: 2335711808822106987, guid: f17acbcfa6f77e445aeb765b10750974, type: 3}
+    inputActionSecundaria: {fileID: 0}
+    zonaMorta: 0.05
+    prefabTecladoMouse: {fileID: 4536008881145205551, guid: 985c90bf9088af740b6f7e46244861dd, type: 3}
+    prefabPlayStation: {fileID: 4536008881145205551, guid: 9c300b7926a719349835db1102ff4cd3, type: 3}
+    prefabXbox: {fileID: 4536008881145205551, guid: 248996eb41634824cb0e82848094ec95, type: 3}
+    prefabSwitch: {fileID: 4536008881145205551, guid: 847e95df3536a584dbb159410cf161d0, type: 3}
+    prefabControleGenerico: {fileID: 4536008881145205551, guid: 43ac3a0aaf8eb7d42b78d3378a364008, type: 3}
+  - acao: 1
+    textoPadrao: Mexer a Camera
+    tipoLeitura: 1
+    inputAction: {fileID: -2341881113516354377, guid: f17acbcfa6f77e445aeb765b10750974, type: 3}
+    inputActionSecundaria: {fileID: 0}
+    zonaMorta: 0.05
+    prefabTecladoMouse: {fileID: 4536008881145205551, guid: 985c90bf9088af740b6f7e46244861dd, type: 3}
+    prefabPlayStation: {fileID: 4536008881145205551, guid: 6bf0876b74fef3549bfb01698d02c2b7, type: 3}
+    prefabXbox: {fileID: 4536008881145205551, guid: 6bf0876b74fef3549bfb01698d02c2b7, type: 3}
+    prefabSwitch: {fileID: 4536008881145205551, guid: 6bf0876b74fef3549bfb01698d02c2b7, type: 3}
+    prefabControleGenerico: {fileID: 4536008881145205551, guid: 6bf0876b74fef3549bfb01698d02c2b7, type: 3}
