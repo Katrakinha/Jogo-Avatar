@@ -121,6 +121,11 @@ public class GameplayLockManager : MonoBehaviour
                 break;
         }
 
+        if (liberado && PodeSalvarMecanicaNoSlot())
+        {
+            SaveSystemLEGO.RegistrarMecanicaLiberada(mecanica);
+        }
+
         AplicarEstadoCamera();
         AoAlterarTravas?.Invoke();
     }
@@ -158,6 +163,17 @@ public class GameplayLockManager : MonoBehaviour
         podeUsarLockOn = true;
         podeInteragirConstruir = true;
 
+        if (PodeSalvarMecanicaNoSlot())
+        {
+            SaveSystemLEGO.RegistrarMecanicaLiberada(MecanicaJogo.Movimento);
+            SaveSystemLEGO.RegistrarMecanicaLiberada(MecanicaJogo.Pulo);
+            SaveSystemLEGO.RegistrarMecanicaLiberada(MecanicaJogo.Camera);
+            SaveSystemLEGO.RegistrarMecanicaLiberada(MecanicaJogo.TrocaPersonagem);
+            SaveSystemLEGO.RegistrarMecanicaLiberada(MecanicaJogo.Combate);
+            SaveSystemLEGO.RegistrarMecanicaLiberada(MecanicaJogo.LockOn);
+            SaveSystemLEGO.RegistrarMecanicaLiberada(MecanicaJogo.InteracaoConstrucao);
+        }
+
         AplicarEstadoCamera();
         AoAlterarTravas?.Invoke();
     }
@@ -175,6 +191,14 @@ public class GameplayLockManager : MonoBehaviour
 
         AplicarEstadoCamera();
         AoAlterarTravas?.Invoke();
+    }
+
+    private bool PodeSalvarMecanicaNoSlot()
+    {
+        return Application.isPlaying &&
+               RespawnCheckpointManager.Instance != null &&
+               RespawnCheckpointManager.Instance.SaveHabilitado &&
+               !RespawnCheckpointManager.Instance.EstaAplicandoSave;
     }
 
     private void AplicarEstadoCamera()

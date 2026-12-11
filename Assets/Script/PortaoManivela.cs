@@ -7,47 +7,61 @@ public class PortaoManivela : MonoBehaviour
     [Header("Controles")]
     public InputActionReference controleInteracao;
 
-    [Header("Área de Interação")]
+    [Header("Restricao de Personagem")]
+    [SerializeField] private bool restringirPersonagem = true;
+    [SerializeField] private PersonagemID personagemPermitido = PersonagemID.Aang;
+    [SerializeField] private UnityEvent aoTentarComPersonagemInvalido;
+
+    [Header("Area de Interacao")]
     public float raioDeInteracao = 4.5f;
     public Vector3 offsetCentroInteracao = Vector3.zero;
 
-    [Header("Trava de Construção (Opcional)")]
+    [Header("Trava de Construcao (Opcional)")]
     public LegoBuilder legoBuilderDaManivela;
 
-    [Header("Animação do Jogador (Dobra de Ar)")]
+    [Header("Animacao do Jogador (Dobra de Ar)")]
     public Animator animadorJogador;
     public string parametroGirando = "isBendingCrank";
 
     [Header("Efeitos Visuais (VFX)")]
     public GameObject efeitoTornadoVFX;
 
-    [Header("Mecânica da Manivela")]
+    [Header("Mecanica da Manivela")]
     public float tempoParaAbrirTotal = 3f;
     public Vector3 eixoDeGiro = new Vector3(0, 1, 0);
 
-    [Header("Referências do Portão")]
+    [Header("Referencias do Portao")]
     public Transform barrasBaixo;
     public Transform pivotBarrasCima;
     public Collider colisorPortao;
 
-    [Header("Configurações da FASE 1 (Subida)")]
+    [Header("Configuracoes da FASE 1 (Subida)")]
     public Vector3 eixoDeSubida = new Vector3(0, 1, 0);
     public float distanciaSubida = 2f;
 
-    [Header("Configurações da FASE 2 (Esmagamento)")]
+    [Header("Configuracoes da FASE 2 (Esmagamento)")]
     public Vector3 eixoDeEsmagamento = new Vector3(0, 1, 0);
     public float escalaFinalCima = 0.1f;
+
+    [Header("Restauracao por Save (Portao Aberto + Caixa + Manivela)")]
+    [SerializeField] private MontadorPecasCeuCutscene montadorCaixaGarraOpcional;
+    [SerializeField] private GameObject[] objetosParaDesativarAoRestaurarAberto;
+    [SerializeField] private GameObject[] objetosParaAtivarAoRestaurarAberto;
+    [SerializeField, Min(0f)] private float tempoReforcoAposSave = 2.5f;
+    [SerializeField] private UnityEvent aoRestaurarPortaoAbertoPorSave;
 
     [Header("Eventos")]
     public UnityEvent aoAbrirPortao;
 
     private Vector3 posInicialBaixo;
     private Vector3 escalaInicialCima;
+    private bool referenciasIniciaisCapturadas = false;
 
     private bool portaoAberto = false;
     private bool fase1Concluida = false;
     private float progressoGiro = 0f;
     private bool interagindoAgora = false;
+    private float timerReforcoSaveAberto = 0f;
 
     private IdentidadePersonagem[] personagensDaCena;
     private IdentidadePersonagem jogadorAtualId;
@@ -55,6 +69,11 @@ public class PortaoManivela : MonoBehaviour
     private PlayerMovement jogadorMovimento;
     private Rigidbody jogadorRb;
     private Animator animadorAtivo;
+
+    void Awake()
+    {
+        CapturarReferenciasIniciais();
+    }
 
     void OnEnable()
     {
@@ -69,9 +88,7 @@ public class PortaoManivela : MonoBehaviour
 
     void Start()
     {
-        if (legoBuilderDaManivela == null) legoBuilderDaManivela = GetComponentInParent<LegoBuilder>();
-        if (barrasBaixo != null) posInicialBaixo = barrasBaixo.localPosition;
-        if (pivotBarrasCima != null) escalaInicialCima = pivotBarrasCima.localScale;
+        CapturarReferenciasIniciais();
         if (efeitoTornadoVFX != null) efeitoTornadoVFX.SetActive(false);
 
         personagensDaCena = FindObjectsByType<IdentidadePersonagem>(FindObjectsSortMode.None);
@@ -93,9 +110,11 @@ public class PortaoManivela : MonoBehaviour
 
         if (interagindoAgora)
         {
-            bool liderAindaAtivo = jogadorAtualId == null || jogadorAtualId.isPlayerControlled;
+            bool liderAindaValido = jogadorAtualId != null &&
+                                    jogadorAtualId.isPlayerControlled &&
+                                    PersonagemPodeInteragir(jogadorAtualId);
 
-            if (!botaoSegurado || !liderAindaAtivo)
+            if (!botaoSegurado || !liderAindaValido)
             {
                 PararInteracao();
                 return;
@@ -128,9 +147,125 @@ public class PortaoManivela : MonoBehaviour
             IdentidadePersonagem liderPerto = ObterLiderNaArea();
             if (liderPerto != null)
             {
-                IniciarInteracao(liderPerto);
+                if (PersonagemPodeInteragir(liderPerto))
+                {
+                    IniciarInteracao(liderPerto);
+                }
+                else if (controleInteracao.action.WasPressedThisFrame())
+                {
+                    aoTentarComPersonagemInvalido?.Invoke();
+                }
             }
         }
+    }
+
+    void LateUpdate()
+    {
+        if (timerReforcoSaveAberto <= 0f || !portaoAberto) return;
+
+        timerReforcoSaveAberto -= Time.unscaledDeltaTime;
+        AplicarEstadoVisualAberto();
+    }
+
+    public void RestaurarPortaoAbertoImediato()
+    {
+        CapturarReferenciasIniciais();
+
+        if (interagindoAgora) PararInteracao();
+
+        portaoAberto = true;
+        fase1Concluida = true;
+        progressoGiro = 1f;
+        timerReforcoSaveAberto = tempoReforcoAposSave;
+
+        if (montadorCaixaGarraOpcional != null)
+        {
+            montadorCaixaGarraOpcional.StopAllCoroutines();
+        }
+
+        if (legoBuilderDaManivela != null)
+        {
+            legoBuilderDaManivela.estaConstruido = true;
+        }
+
+        AplicarEstadoVisualAberto();
+        aoRestaurarPortaoAbertoPorSave?.Invoke();
+    }
+
+    private void CapturarReferenciasIniciais()
+    {
+        if (referenciasIniciaisCapturadas) return;
+        referenciasIniciaisCapturadas = true;
+
+        if (legoBuilderDaManivela == null) legoBuilderDaManivela = GetComponentInParent<LegoBuilder>();
+        if (barrasBaixo != null) posInicialBaixo = barrasBaixo.localPosition;
+        if (pivotBarrasCima != null) escalaInicialCima = pivotBarrasCima.localScale;
+    }
+
+    private void AplicarEstadoVisualAberto()
+    {
+        if (efeitoTornadoVFX != null && efeitoTornadoVFX.activeSelf)
+        {
+            efeitoTornadoVFX.SetActive(false);
+        }
+
+        transform.localRotation = Quaternion.Euler(eixoDeGiro * 360f);
+
+        if (barrasBaixo != null && barrasBaixo.gameObject.activeSelf)
+        {
+            barrasBaixo.gameObject.SetActive(false);
+        }
+
+        if (pivotBarrasCima != null)
+        {
+            pivotBarrasCima.localScale = CalcularEscalaFinalCima();
+        }
+
+        if (colisorPortao != null && colisorPortao.enabled)
+        {
+            colisorPortao.enabled = false;
+        }
+
+        if (objetosParaDesativarAoRestaurarAberto != null)
+        {
+            for (int i = 0; i < objetosParaDesativarAoRestaurarAberto.Length; i++)
+            {
+                GameObject obj = objetosParaDesativarAoRestaurarAberto[i];
+                if (obj != null && obj.activeSelf)
+                {
+                    obj.SetActive(false);
+                }
+            }
+        }
+
+        if (objetosParaAtivarAoRestaurarAberto != null)
+        {
+            for (int i = 0; i < objetosParaAtivarAoRestaurarAberto.Length; i++)
+            {
+                GameObject obj = objetosParaAtivarAoRestaurarAberto[i];
+                if (obj != null && !obj.activeSelf)
+                {
+                    obj.SetActive(true);
+                }
+            }
+        }
+    }
+
+    private Vector3 CalcularEscalaFinalCima()
+    {
+        return new Vector3(
+            escalaInicialCima.x * (eixoDeEsmagamento.x != 0 ? escalaFinalCima : 1f),
+            escalaInicialCima.y * (eixoDeEsmagamento.y != 0 ? escalaFinalCima : 1f),
+            escalaInicialCima.z * (eixoDeEsmagamento.z != 0 ? escalaFinalCima : 1f)
+        );
+    }
+
+    private bool PersonagemPodeInteragir(IdentidadePersonagem personagem)
+    {
+        if (personagem == null) return false;
+        if (!restringirPersonagem) return true;
+
+        return personagem.idDoPersonagem == personagemPermitido;
     }
 
     private IdentidadePersonagem ObterLiderNaArea()
@@ -225,13 +360,7 @@ public class PortaoManivela : MonoBehaviour
 
             if (pivotBarrasCima != null)
             {
-                Vector3 escalaAlvo = new Vector3(
-                    escalaInicialCima.x * (eixoDeEsmagamento.x != 0 ? escalaFinalCima : 1f),
-                    escalaInicialCima.y * (eixoDeEsmagamento.y != 0 ? escalaFinalCima : 1f),
-                    escalaInicialCima.z * (eixoDeEsmagamento.z != 0 ? escalaFinalCima : 1f)
-                );
-
-                pivotBarrasCima.localScale = Vector3.Lerp(escalaInicialCima, escalaAlvo, tempoEsmagamento);
+                pivotBarrasCima.localScale = Vector3.Lerp(escalaInicialCima, CalcularEscalaFinalCima(), tempoEsmagamento);
             }
         }
 
@@ -251,7 +380,10 @@ public class PortaoManivela : MonoBehaviour
 
     void OnDrawGizmosSelected()
     {
+        Vector3 centro = transform.position + offsetCentroInteracao;
+        Gizmos.color = new Color(0.2f, 1f, 0.4f, 0.2f);
+        Gizmos.DrawSphere(centro, raioDeInteracao);
         Gizmos.color = Color.green;
-        Gizmos.DrawWireSphere(transform.position + offsetCentroInteracao, raioDeInteracao);
+        Gizmos.DrawWireSphere(centro, raioDeInteracao);
     }
 }

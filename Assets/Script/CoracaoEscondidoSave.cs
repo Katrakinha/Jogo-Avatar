@@ -9,7 +9,14 @@ public class CoracaoEscondidoSave : MonoBehaviour
     [SerializeField] private bool coletarPorTrigger = true;
     [SerializeField] private bool desativarObjetoAoColetar = true;
 
+    [Header("Integracao com Vida (PlayerStatus)")]
+    [SerializeField] private bool concederPedacoNoPlayerStatus = true;
+    [SerializeField] private PlayerStatus playerStatusAlvo;
+
     [Header("Feedback Opcional")]
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip somColetar;
+    [SerializeField] private GameObject vfxColeta;
     [SerializeField] private UnityEvent aoColetarCoracaoEscondido;
 
     [Header("Gizmo")]
@@ -17,9 +24,12 @@ public class CoracaoEscondidoSave : MonoBehaviour
     [SerializeField] private Color corGizmo = new Color(1f, 0.8f, 0.15f, 0.35f);
 
     private bool coletado;
+    private ColetavelMeioCoracao coletavelNoMesmoObjeto;
 
     private void Awake()
     {
+        coletavelNoMesmoObjeto = GetComponent<ColetavelMeioCoracao>();
+
         Collider col = GetComponent<Collider>();
         if (col != null)
         {
@@ -41,16 +51,64 @@ public class CoracaoEscondidoSave : MonoBehaviour
     private void OnTriggerEnter(Collider other)
     {
         if (!coletarPorTrigger || coletado) return;
+        if (coletavelNoMesmoObjeto != null && coletavelNoMesmoObjeto.enabled) return;
         if (!EhJogadorControlado(other)) return;
 
-        RegistrarColeta();
+        RegistrarColeta(other);
     }
 
     public void RegistrarColeta()
     {
+        RegistrarColeta(null);
+    }
+
+    public void RegistrarColeta(Collider coletor)
+    {
         if (coletado) return;
         coletado = true;
 
+        SalvarColetaNoDisco();
+
+        if (concederPedacoNoPlayerStatus)
+        {
+            AplicarPedacoDeCoracao(coletor);
+        }
+
+        if (vfxColeta != null)
+        {
+            Instantiate(vfxColeta, transform.position, Quaternion.identity);
+        }
+
+        if (audioSource != null && somColetar != null)
+        {
+            audioSource.PlayOneShot(somColetar);
+        }
+
+        aoColetarCoracaoEscondido?.Invoke();
+
+        if (desativarObjetoAoColetar && (coletavelNoMesmoObjeto == null || !coletavelNoMesmoObjeto.enabled))
+        {
+            gameObject.SetActive(false);
+        }
+    }
+
+    public void RegistrarColetaApenasSave()
+    {
+        if (coletado) return;
+        coletado = true;
+
+        SalvarColetaNoDisco();
+
+        if (RespawnCheckpointManager.Instance != null && RespawnCheckpointManager.Instance.SaveHabilitado)
+        {
+            PlayerStatus.SincronizarTodosComSaveAtivo(false);
+        }
+
+        aoColetarCoracaoEscondido?.Invoke();
+    }
+
+    private void SalvarColetaNoDisco()
+    {
         if (RespawnCheckpointManager.Instance != null)
         {
             RespawnCheckpointManager.Instance.RegistrarCoracaoColetado(idCoracaoSave);
@@ -59,12 +117,29 @@ public class CoracaoEscondidoSave : MonoBehaviour
         {
             SaveSystemLEGO.RegistrarCoracaoColetado(idCoracaoSave);
         }
+    }
 
-        aoColetarCoracaoEscondido?.Invoke();
-
-        if (desativarObjetoAoColetar)
+    private void AplicarPedacoDeCoracao(Collider coletor)
+    {
+        if (RespawnCheckpointManager.Instance != null && RespawnCheckpointManager.Instance.SaveHabilitado)
         {
-            gameObject.SetActive(false);
+            PlayerStatus.SincronizarTodosComSaveAtivo(false);
+            return;
+        }
+
+        PlayerStatus status = playerStatusAlvo;
+        if (status == null && coletor != null)
+        {
+            status = coletor.GetComponentInParent<PlayerStatus>();
+        }
+        if (status == null)
+        {
+            status = FindFirstObjectByType<PlayerStatus>();
+        }
+
+        if (status != null)
+        {
+            status.ColetarPedacoDeCoracao();
         }
     }
 

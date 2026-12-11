@@ -6,17 +6,30 @@ using System.Collections.Generic;
 
 public class HabilidadeTentaculosKatara : MonoBehaviour
 {
-    [Header("Controle (Botão Bolinha)")]
+    [Header("Controle (Botao Bolinha)")]
     public InputActionReference controleTentaculos;
 
-    [Header("Referências do Personagem")]
+    [Header("Referencias do Personagem")]
     public IdentidadePersonagem identidade;
     public PlayerMovement scriptMovimento;
     public PlayerCombat scriptCombate;
     public Animator anim;
     public Transform pontoDeCamera;
 
-    [Header("Parâmetros do Animator (Sem Travar no Segurar)")]
+    [Header("Trava Total de Movimento")]
+    [SerializeField] private bool desativarScriptsDeMovimentoECombate = true;
+    [SerializeField] private bool travarNoGameplayLockManager = true;
+    [SerializeField] private bool travarTrocaDePersonagem = false;
+    [SerializeField] private bool travarPosicaoHorizontalXZ = true;
+    [SerializeField] private bool desativarRootMotionNaHabilidade = true;
+
+    [Header("Arco de Carregamento LEGO 3D (Opcional)")]
+[SerializeField] private ArcoCarregamentoLegoUI arcoCarregamento3D;
+[SerializeField, Min(0.05f)] private float duracaoCarregamentoArco = 1.4f;
+[SerializeField] private float tempoMedidoAteConfirmar = 0f;
+    
+
+    [Header("Parametros do Animator (Sem Travar no Segurar)")]
     public string nomeEstadoIdle = "Locomotion";
     public string nomeEstadoPrimeiraAnim = "";
     public string triggerIniciarCarregamento = "";
@@ -24,7 +37,7 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
     public string triggerConfirmouTentaculos = "TentaclesConfirmed";
     public string triggerDescerBater = "TentaclesSlam";
 
-    [Header("1. Tamanhos (Base e Tentáculo Único Distorcido)")]
+    [Header("1. Tamanhos (Base e Tentaculo Unico Distorcido)")]
     public GameObject objetoBaseAguaProprio;
     public GameObject prefabModeloAgua;
     public float tamanhoBaseX_Z = 12.0f;
@@ -34,7 +47,7 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
     public float grossuraBaseTentaculo = 1.8f;
     public float grossuraPontaTentaculo = 0.35f;
 
-    [Header("2. Ajuste da Curva do Tentáculo no Idle (Gizmo Amarelo)")]
+    [Header("2. Ajuste da Curva do Tentaculo no Idle (Gizmo Amarelo)")]
     public bool mostrarGizmosNaCena = true;
     public Transform[] pontosAlvoDosTentaculos;
     [Range(0.1f, 0.9f)]
@@ -45,11 +58,11 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
     public float velocidadeOndulacao = 3.5f;
     public float amplitudeOndulacao = 1.8f;
 
-    [Header("3. Câmera Cinematográfica")]
+    [Header("3. Camera Cinematografica")]
     public Vector3 deslocamentoCameraLocal = new Vector3(0f, 2.5f, -7.0f);
     public float velocidadeTransicaoCamera = 5f;
 
-    [Header("4. Dinâmica de Bote, Subida Alta e Chicotada")]
+    [Header("4. Dinamica de Bote, Subida Alta e Chicotada")]
     public GameObject vfxSplashChao;
     public GameObject vfxExplosaoImpacto;
     public float raioBuscaInimigos = 25.0f;
@@ -117,6 +130,16 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
     private float timerSeguranca = 0f;
     private Rigidbody rb;
 
+    private bool travaTotalAtiva = false;
+    private bool movimentoEstavaAtivoAntes = true;
+    private bool combateEstavaAtivoAntes = true;
+    private bool rootMotionEstavaAtivoAntes = false;
+    private bool lockMovimentoEstavaLiberadoAntes = true;
+    private bool lockPuloEstavaLiberadoAntes = true;
+    private bool lockTrocaEstavaLiberadoAntes = true;
+    private Vector3 posicaoTravadaMundo;
+    private Quaternion rotacaoTravadaMundo;
+
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
@@ -159,7 +182,7 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
         {
             controleTentaculos.action.Disable();
         }
-        LimparObjetosDeAgua();
+        FinalizarOuCancelarTudo(false);
     }
 
     private void ExtrairMaterialAgua()
@@ -189,7 +212,7 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
 
         if (identidade != null && !identidade.isPlayerControlled)
         {
-            if (faseAtual != FaseHabilidade.Inativa)
+            if (faseAtual != FaseHabilidade.Inativa || travaTotalAtiva)
             {
                 FinalizarOuCancelarTudo(false);
             }
@@ -198,7 +221,7 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
 
         if (EstaPertoDeConstrucaoLego())
         {
-            if (faseAtual != FaseHabilidade.Inativa)
+            if (faseAtual != FaseHabilidade.Inativa || travaTotalAtiva)
             {
                 FinalizarOuCancelarTudo(true);
             }
@@ -214,8 +237,13 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
         }
         else if (faseAtual == FaseHabilidade.SegurandoParaCriar)
         {
-            TravarPersonagemNoLugar();
+            ManterPersonagemTravadoNoLugar();
             timerFaseAtual += Time.deltaTime;
+
+            if (arcoCarregamento3D != null)
+{
+    arcoCarregamento3D.AtualizarProgresso(timerFaseAtual / Mathf.Max(0.05f, duracaoCarregamentoArco));
+}
 
             if (timerFaseAtual > 0.06f && anim != null && !string.IsNullOrEmpty(boolCarregando))
             {
@@ -229,7 +257,7 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
         }
         else
         {
-            TravarPersonagemNoLugar();
+            ManterPersonagemTravadoNoLugar();
 
             timerSeguranca += Time.deltaTime;
             if (timerSeguranca >= tempoSegurancaMaxima)
@@ -240,6 +268,13 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
 
             AtualizarPocaETentaculos();
         }
+    }
+
+    void FixedUpdate()
+    {
+        if (faseAtual == FaseHabilidade.Inativa || !travaTotalAtiva) return;
+
+        ManterPersonagemTravadoNoLugar();
     }
 
     private bool EstaPertoDeConstrucaoLego()
@@ -296,6 +331,14 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
 
     private bool PodeIniciarHabilidade()
     {
+        if (!GameplayLockManager.EstaLiberado(MecanicaJogo.Combate))
+        {
+            return false;
+        }
+        if (GameplayLockManager.Instance != null && GameplayLockManager.Instance.EmCutscene)
+        {
+            return false;
+        }
         if (scriptMovimento != null)
         {
             if (!scriptMovimento.isGrounded || scriptMovimento.isGliding || scriptMovimento.isEarthSlamming)
@@ -308,20 +351,147 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
         return true;
     }
 
-    private void TravarPersonagemNoLugar()
+    private void AtivarTravaTotalPersonagem()
+    {
+        if (!travaTotalAtiva)
+        {
+            travaTotalAtiva = true;
+            posicaoTravadaMundo = transform.position;
+            rotacaoTravadaMundo = transform.rotation;
+
+            if (scriptMovimento != null)
+            {
+                movimentoEstavaAtivoAntes = scriptMovimento.enabled;
+                scriptMovimento.isAttacking = true;
+                scriptMovimento.currentSpeed = 0f;
+                if (desativarScriptsDeMovimentoECombate)
+                {
+                    scriptMovimento.enabled = false;
+                }
+            }
+
+            if (scriptCombate != null)
+            {
+                combateEstavaAtivoAntes = scriptCombate.enabled;
+                scriptCombate.isAttacking = true;
+                if (desativarScriptsDeMovimentoECombate)
+                {
+                    scriptCombate.enabled = false;
+                }
+            }
+
+            if (anim != null && desativarRootMotionNaHabilidade)
+            {
+                rootMotionEstavaAtivoAntes = anim.applyRootMotion;
+                anim.applyRootMotion = false;
+            }
+
+            if (travarNoGameplayLockManager && GameplayLockManager.Instance != null)
+            {
+                lockMovimentoEstavaLiberadoAntes = GameplayLockManager.Instance.ConsultarMecanica(MecanicaJogo.Movimento);
+                lockPuloEstavaLiberadoAntes = GameplayLockManager.Instance.ConsultarMecanica(MecanicaJogo.Pulo);
+                lockTrocaEstavaLiberadoAntes = GameplayLockManager.Instance.ConsultarMecanica(MecanicaJogo.TrocaPersonagem);
+
+                GameplayLockManager.Instance.TravarMecanica(MecanicaJogo.Movimento);
+                GameplayLockManager.Instance.TravarMecanica(MecanicaJogo.Pulo);
+
+                if (travarTrocaDePersonagem)
+                {
+                    GameplayLockManager.Instance.TravarMecanica(MecanicaJogo.TrocaPersonagem);
+                }
+            }
+        }
+
+        ManterPersonagemTravadoNoLugar();
+    }
+
+    private void ManterPersonagemTravadoNoLugar()
     {
         if (scriptMovimento != null)
         {
             scriptMovimento.isAttacking = true;
             scriptMovimento.currentSpeed = 0f;
+            if (desativarScriptsDeMovimentoECombate && scriptMovimento.enabled)
+            {
+                scriptMovimento.enabled = false;
+            }
         }
+
         if (scriptCombate != null)
         {
             scriptCombate.isAttacking = true;
+            if (desativarScriptsDeMovimentoECombate && scriptCombate.enabled)
+            {
+                scriptCombate.enabled = false;
+            }
         }
+
         if (rb != null)
         {
-            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+            if (!rb.isKinematic)
+            {
+                rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+                rb.angularVelocity = Vector3.zero;
+            }
+
+            if (travarPosicaoHorizontalXZ)
+            {
+                Vector3 posFixada = new Vector3(posicaoTravadaMundo.x, rb.position.y, posicaoTravadaMundo.z);
+                rb.position = posFixada;
+                rb.rotation = rotacaoTravadaMundo;
+            }
+        }
+        else if (travarPosicaoHorizontalXZ)
+        {
+            transform.position = new Vector3(posicaoTravadaMundo.x, transform.position.y, posicaoTravadaMundo.z);
+            transform.rotation = rotacaoTravadaMundo;
+        }
+    }
+
+    private void RestaurarControlePersonagem()
+    {
+        if (!travaTotalAtiva) return;
+
+        travaTotalAtiva = false;
+
+        if (scriptMovimento != null)
+        {
+            scriptMovimento.isAttacking = false;
+            scriptMovimento.currentSpeed = 0f;
+            if (desativarScriptsDeMovimentoECombate && movimentoEstavaAtivoAntes)
+            {
+                scriptMovimento.enabled = true;
+            }
+        }
+
+        if (scriptCombate != null)
+        {
+            scriptCombate.isAttacking = false;
+            if (desativarScriptsDeMovimentoECombate && combateEstavaAtivoAntes)
+            {
+                scriptCombate.enabled = true;
+            }
+        }
+
+        if (anim != null && desativarRootMotionNaHabilidade)
+        {
+            anim.applyRootMotion = rootMotionEstavaAtivoAntes;
+        }
+
+        if (travarNoGameplayLockManager && GameplayLockManager.Instance != null)
+        {
+            if (lockMovimentoEstavaLiberadoAntes)
+            {
+                GameplayLockManager.Instance.LiberarMecanica(MecanicaJogo.Movimento);
+            }
+            if (lockPuloEstavaLiberadoAntes)
+            {
+                GameplayLockManager.Instance.LiberarMecanica(MecanicaJogo.Pulo);
+            }
+            if (travarTrocaDePersonagem && lockTrocaEstavaLiberadoAntes)
+            {
+                GameplayLockManager.Instance.LiberarMecanica(MecanicaJogo.TrocaPersonagem);
+            }
         }
     }
 
@@ -330,7 +500,7 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
         faseAtual = FaseHabilidade.SegurandoParaCriar;
         timerFaseAtual = 0f;
         timerSeguranca = 0f;
-        TravarPersonagemNoLugar();
+        AtivarTravaTotalPersonagem();
 
         if (anim != null)
         {
@@ -350,16 +520,23 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
                 anim.SetBool(boolCarregando, true);
             }
         }
+
+        if (arcoCarregamento3D != null)
+{
+    arcoCarregamento3D.IniciarCarregamento(transform);
+}
     }
 
     public void AnimEvent_ConfirmarTentaculos()
     {
         if (faseAtual != FaseHabilidade.SegurandoParaCriar && faseAtual != FaseHabilidade.Inativa) return;
 
+    tempoMedidoAteConfirmar = timerFaseAtual;
         faseAtual = FaseHabilidade.TentaculosOndulando;
         timerFaseAtual = 0f;
         timerSeguranca = 0f;
         afastarCamera = true;
+        AtivarTravaTotalPersonagem();
 
         if (anim != null)
         {
@@ -368,11 +545,16 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
         }
 
         CriarGeometriaPocaETentaculos();
+        if (arcoCarregamento3D != null)
+{
+    arcoCarregamento3D.ConcluirCarregamento();
+}
     }
 
     public void AnimEvent_TentaculosAgarrar()
     {
         if (faseAtual == FaseHabilidade.Inativa) return;
+        AtivarTravaTotalPersonagem();
         if (listaTentaculos.Count == 0) CriarGeometriaPocaETentaculos();
 
         faseAtual = FaseHabilidade.IndoAgarrar;
@@ -384,6 +566,7 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
     public void AnimEvent_TentaculosSubir()
     {
         if (faseAtual == FaseHabilidade.Inativa) return;
+        AtivarTravaTotalPersonagem();
         if (listaTentaculos.Count == 0) CriarGeometriaPocaETentaculos();
 
         faseAtual = FaseHabilidade.SubindoInimigos;
@@ -416,6 +599,7 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
     public void AnimEvent_TentaculosBater()
     {
         if (faseAtual == FaseHabilidade.Inativa || faseAtual == FaseHabilidade.BatendoNoChao) return;
+        AtivarTravaTotalPersonagem();
 
         faseAtual = FaseHabilidade.BatendoNoChao;
         timerFaseAtual = 0f;
@@ -1093,16 +1277,12 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
             }
         }
 
-        if (scriptMovimento != null)
-        {
-            scriptMovimento.isAttacking = false;
-        }
+        if (arcoCarregamento3D != null)
+{
+    arcoCarregamento3D.CancelarCarregamento();
+}
 
-        if (scriptCombate != null)
-        {
-            scriptCombate.isAttacking = false;
-        }
-
+        RestaurarControlePersonagem();
         LimparObjetosDeAgua();
     }
 
@@ -1156,6 +1336,11 @@ public class HabilidadeTentaculosKatara : MonoBehaviour
 
         float alcanceTotalSlam = distanciaSaidaNaBase + Mathf.Max(2.0f, distanciaBaterNoChao);
         DesenharCirculoPlanoGizmo(posChao + Vector3.up * alturaMinimaBaterNoChao, alcanceTotalSlam, new Color(1f, 0.2f, 0.2f, 0.7f));
+
+        if (Application.isPlaying && travaTotalAtiva)
+        {
+            DesenharCirculoPlanoGizmo(new Vector3(posicaoTravadaMundo.x, posChao.y + 0.1f, posicaoTravadaMundo.z), 0.75f, Color.red);
+        }
 
         if (pontosAlvoDosTentaculos != null && pontosAlvoDosTentaculos.Length > 0)
         {

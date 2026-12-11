@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 
 [DefaultExecutionOrder(-500)]
@@ -49,6 +50,20 @@ public class RespawnCheckpointManager : MonoBehaviour
         MecanicaJogo.Camera
     };
 
+    [Header("Liberacao Total e HUD no Load")]
+    [SerializeField] private bool liberarTudoAoAtingirSpawn = true;
+    [SerializeField, Min(0)] private int indiceSpawnParaLiberarTudo = 3;
+    [SerializeField] private bool liberarTudoSeFaseConcluida = true;
+    [SerializeField] private bool esconderBarraTutorialHUDNoLoad = true;
+    [SerializeField] private List<GameObject> objetosHUDTutorialParaEsconderNoLoad = new List<GameObject>();
+    [SerializeField] private List<GameObject> objetosHUDGameplayParaAtivarNoLoad = new List<GameObject>();
+
+    [Header("Restauracao do Portao, Caixa e Manivela no Load")]
+    [SerializeField] private bool restaurarPortaoECaixaAoAtingirSpawn = true;
+    [SerializeField, Min(0)] private int indiceSpawnAposPortao = 3;
+    [SerializeField] private PortaoManivela portaoManivelaDaFase;
+    [SerializeField] private UnityEvent aoRestaurarEstadoPosPortaoNoLoad;
+
     [Header("Cenario da Cutscene Inicial Para Manter Erguido no Load (Opcional)")]
     [SerializeField] private List<ReveladorFadeEstrada> reveladoresExtrasNoLoad = new List<ReveladorFadeEstrada>();
     [SerializeField] private List<ElevadorObstaculosCutscene> elevadoresExtrasNoLoad = new List<ElevadorObstaculosCutscene>();
@@ -63,10 +78,12 @@ public class RespawnCheckpointManager : MonoBehaviour
     private bool estaRespawnando;
     private bool estaTrocandoCena;
     private bool deveCarregarSaveNestaCena;
+    private bool aplicandoSaveNoMomento;
 
     public bool EstaRespawnando => estaRespawnando;
     public int IndiceSpawnAtual => indiceSpawnAtual;
     public bool SaveHabilitado => habilitarSaveELoad;
+    public bool EstaAplicandoSave => aplicandoSaveNoMomento;
 
     private void Awake()
     {
@@ -241,24 +258,16 @@ public class RespawnCheckpointManager : MonoBehaviour
         DadosSlotLEGO slot = SaveSystemLEGO.ObterSlotAtivo();
         if (slot == null || !slot.ocupado) return;
 
+        aplicandoSaveNoMomento = true;
+
         DesativarCutsceneInicial();
+        EsconderHUDTutorialEAtualizarUINoLoad();
 
-        if (BarraTutorialHUD.Instance != null)
-        {
-            BarraTutorialHUD.Instance.DefinirVisibilidadeImediata(false);
-        }
-
-        int indiceSalvo = 0;
-        if (int.TryParse(slot.ultimoCheckpointId, out int parsed) &&
-            spawnsDaFase != null &&
-            spawnsDaFase.Count > 0)
-        {
-            indiceSalvo = Mathf.Clamp(parsed, 0, spawnsDaFase.Count - 1);
-            indiceSpawnAtual = indiceSalvo;
-        }
+        int indiceSalvo = ObterIndiceSpawnDoSlot(slot);
+        indiceSpawnAtual = indiceSalvo;
 
         RestaurarCilindrosPorSave(slot, indiceSalvo);
-        AplicarMecanicasLiberadasDoSave(slot);
+        AplicarMecanicasLiberadasDoSave(slot, indiceSalvo);
 
         if (GameplayLockManager.Instance != null)
         {
@@ -281,20 +290,76 @@ public class RespawnCheckpointManager : MonoBehaviour
         {
             StartCoroutine(RotinaFade(0f, duracaoFadeEntradaRespawn));
         }
+
+        aplicandoSaveNoMomento = false;
+    }
+
+    private int ObterIndiceSpawnDoSlot(DadosSlotLEGO slot)
+    {
+        if (slot != null &&
+            int.TryParse(slot.ultimoCheckpointId, out int parsed) &&
+            spawnsDaFase != null &&
+            spawnsDaFase.Count > 0)
+        {
+            return Mathf.Clamp(parsed, 0, spawnsDaFase.Count - 1);
+        }
+
+        return 0;
+    }
+
+    private void EsconderHUDTutorialEAtualizarUINoLoad()
+    {
+        if (esconderBarraTutorialHUDNoLoad)
+        {
+            BarraTutorialHUD hud = BarraTutorialHUD.Instance;
+            if (hud == null)
+            {
+                hud = FindFirstObjectByType<BarraTutorialHUD>(FindObjectsInactive.Include);
+            }
+
+            if (hud != null)
+            {
+                hud.StopAllCoroutines();
+                hud.DefinirVisibilidadeImediata(false);
+            }
+        }
+
+        if (objetosHUDTutorialParaEsconderNoLoad != null)
+        {
+            for (int i = 0; i < objetosHUDTutorialParaEsconderNoLoad.Count; i++)
+            {
+                if (objetosHUDTutorialParaEsconderNoLoad[i] != null)
+                {
+                    objetosHUDTutorialParaEsconderNoLoad[i].SetActive(false);
+                }
+            }
+        }
+
+        if (objetosHUDGameplayParaAtivarNoLoad != null)
+        {
+            for (int i = 0; i < objetosHUDGameplayParaAtivarNoLoad.Count; i++)
+            {
+                if (objetosHUDGameplayParaAtivarNoLoad[i] != null)
+                {
+                    objetosHUDGameplayParaAtivarNoLoad[i].SetActive(true);
+                }
+            }
+        }
     }
 
     private void RestaurarCilindrosPorSave(DadosSlotLEGO slot, int indiceSalvo)
     {
         cilindrosRestauradosNoLoad.Clear();
+        bool faseJaConcluida = FaseJaConcluidaNoSave(slot);
 
         if (cilindrosNaOrdemDaFase != null)
         {
             for (int i = 0; i < cilindrosNaOrdemDaFase.Count; i++)
             {
                 CilindroTutorialController cilindro = cilindrosNaOrdemDaFase[i];
-                if (cilindro == null) continue;
+                if (cilindro == null || cilindro.SemprePermitirRepetirAposSave) continue;
 
-                if (DeveRestaurarCilindro(cilindro, indiceSalvo))
+                if (faseJaConcluida || DeveRestaurarCilindro(cilindro, indiceSalvo))
                 {
                     cilindro.RestaurarComoConcluidoPorSave(false);
                     if (!cilindrosRestauradosNoLoad.Contains(cilindro))
@@ -313,9 +378,9 @@ public class RespawnCheckpointManager : MonoBehaviour
         for (int i = 0; i < todosCilindros.Length; i++)
         {
             CilindroTutorialController cilindro = todosCilindros[i];
-            if (cilindro == null) continue;
+            if (cilindro == null || cilindro.SemprePermitirRepetirAposSave) continue;
 
-            if (DeveRestaurarCilindro(cilindro, indiceSalvo))
+            if (faseJaConcluida || DeveRestaurarCilindro(cilindro, indiceSalvo))
             {
                 cilindro.RestaurarComoConcluidoPorSave(false);
                 if (!cilindrosRestauradosNoLoad.Contains(cilindro))
@@ -324,6 +389,23 @@ public class RespawnCheckpointManager : MonoBehaviour
                 }
             }
         }
+    }
+
+    private bool FaseJaConcluidaNoSave(DadosSlotLEGO slot)
+    {
+        if (slot == null) return false;
+        if (slot.porcentagemConclusao >= 100) return true;
+
+        if (cilindrosNaOrdemDaFase != null && cilindrosNaOrdemDaFase.Count > 0)
+        {
+            CilindroTutorialController ultimo = cilindrosNaOrdemDaFase[cilindrosNaOrdemDaFase.Count - 1];
+            if (ultimo != null && SaveSystemLEGO.CilindroJaConcluido(ultimo.IdSave))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool DeveRestaurarCilindro(CilindroTutorialController cilindro, int indiceSalvo)
@@ -337,10 +419,19 @@ public class RespawnCheckpointManager : MonoBehaviour
         return indiceSalvo > 0 && indiceSpawnCilindro >= 0 && indiceSpawnCilindro < indiceSalvo;
     }
 
-    private void AplicarMecanicasLiberadasDoSave(DadosSlotLEGO slot)
+    private void AplicarMecanicasLiberadasDoSave(DadosSlotLEGO slot, int indiceSalvo)
     {
         GameplayLockManager locks = GameplayLockManager.Instance;
         if (locks == null) return;
+
+        bool deveLiberarTudo = (liberarTudoAoAtingirSpawn && indiceSalvo >= indiceSpawnParaLiberarTudo) ||
+                               (liberarTudoSeFaseConcluida && FaseJaConcluidaNoSave(slot));
+
+        if (deveLiberarTudo)
+        {
+            locks.LiberarTudo();
+            return;
+        }
 
         if (mecanicasBasicasLiberadasNoLoad != null)
         {
@@ -363,7 +454,14 @@ public class RespawnCheckpointManager : MonoBehaviour
     {
         yield return null;
 
+        aplicandoSaveNoMomento = true;
+
         DesativarCutsceneInicial();
+
+        DadosSlotLEGO slot = SaveSystemLEGO.ObterSlotAtivo();
+        int indiceSalvo = ObterIndiceSpawnDoSlot(slot);
+        bool jaPassouDoPortao = restaurarPortaoECaixaAoAtingirSpawn &&
+                                (indiceSalvo >= indiceSpawnAposPortao || FaseJaConcluidaNoSave(slot));
 
         if (reveladoresExtrasNoLoad != null)
         {
@@ -402,12 +500,21 @@ public class RespawnCheckpointManager : MonoBehaviour
         {
             if (cilindrosRestauradosNoLoad[i] != null)
             {
-                cilindrosRestauradosNoLoad[i].AplicarVisuaisConcluidosPorSave();
+                cilindrosRestauradosNoLoad[i].AplicarVisuaisConcluidosPorSave(jaPassouDoPortao);
             }
         }
 
-        DadosSlotLEGO slot = SaveSystemLEGO.ObterSlotAtivo();
-        AplicarMecanicasLiberadasDoSave(slot);
+        if (jaPassouDoPortao)
+        {
+            if (portaoManivelaDaFase != null)
+            {
+                portaoManivelaDaFase.RestaurarPortaoAbertoImediato();
+            }
+            aoRestaurarEstadoPosPortaoNoLoad?.Invoke();
+        }
+
+        AplicarMecanicasLiberadasDoSave(slot, indiceSalvo);
+        EsconderHUDTutorialEAtualizarUINoLoad();
 
         bool algumCilindroEmCutscene = false;
         CilindroTutorialController[] cilindros = FindObjectsByType<CilindroTutorialController>(FindObjectsSortMode.None);
@@ -435,6 +542,13 @@ public class RespawnCheckpointManager : MonoBehaviour
                 CinemaCutsceneController.Instance.SairModoCutscene();
             }
         }
+
+        yield return new WaitForEndOfFrame();
+
+        AplicarMecanicasLiberadasDoSave(slot, indiceSalvo);
+        EsconderHUDTutorialEAtualizarUINoLoad();
+
+        aplicandoSaveNoMomento = false;
     }
 
     private void VerificarEntradaNosSpawns()

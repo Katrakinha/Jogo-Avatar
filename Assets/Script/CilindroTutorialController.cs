@@ -73,6 +73,7 @@ public class CilindroTutorialController : MonoBehaviour
     [SerializeField] private string nomeCilindro = "Cilindro 1";
     [SerializeField] private string idSaveCilindro = "";
     [SerializeField] private bool iniciarPorTrigger = true;
+    [SerializeField] private bool semprePermitirRepetirAposSave = false;
     [SerializeField] private CilindroTutorialController cilindroAnteriorObrigatorio;
     [SerializeField] private Transform pontoRespawn;
     [SerializeField] private bool usarTempoNaoEscalado = true;
@@ -174,6 +175,7 @@ public class CilindroTutorialController : MonoBehaviour
     public EstadoCilindroTutorial EstadoAtual => estadoAtual;
     public bool Concluido => estadoAtual == EstadoCilindroTutorial.Concluido;
     public Transform PontoRespawn => pontoRespawn != null ? pontoRespawn : transform;
+    public bool SemprePermitirRepetirAposSave => semprePermitirRepetirAposSave;
 
     private void Awake()
     {
@@ -261,21 +263,24 @@ public class CilindroTutorialController : MonoBehaviour
         }
     }
 
-    public void AplicarVisuaisConcluidosPorSave()
+    public void AplicarVisuaisConcluidosPorSave(bool pularCaixaGarra = false)
+{
+    if (visuaisRestauradosPorSave) return;
+    visuaisRestauradosPorSave = true;
+
+    ExecutarReveladorSeguro(reveladorTrechoSeguinte);
+    ExecutarElevadorSeguro(obstaculosDoDesafio);
+    ExecutarElevadorSeguro(paredesAto1);
+    ExecutarMontadorSeguro(portaoAto1);
+    ExecutarElevadorSeguro(pilarAto2);
+    if (!pularCaixaGarra)
     {
-        if (visuaisRestauradosPorSave) return;
-        visuaisRestauradosPorSave = true;
-
-        ExecutarReveladorSeguro(reveladorTrechoSeguinte);
-        ExecutarElevadorSeguro(obstaculosDoDesafio);
-        ExecutarElevadorSeguro(paredesAto1);
-        ExecutarMontadorSeguro(portaoAto1);
-        ExecutarElevadorSeguro(pilarAto2);
         ExecutarMontadorSeguro(caixaGarraAto2);
-        ExecutarElevadorSeguro(obstaculosProximoTrecho);
-
-        aoRestaurarConcluidoPorSave?.Invoke();
     }
+    ExecutarElevadorSeguro(obstaculosProximoTrecho);
+
+    aoRestaurarConcluidoPorSave?.Invoke();
+}
 
     public void RegistrarProgressoManual(string idEvento, float quantidade = 1f)
     {
