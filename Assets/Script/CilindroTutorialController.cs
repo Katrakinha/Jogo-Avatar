@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Events;
 
 public enum TipoCondicaoCilindro
@@ -70,9 +71,18 @@ public class CilindroTutorialController : MonoBehaviour
 
     [Header("Identificacao e Ordem")]
     [SerializeField] private string nomeCilindro = "Cilindro 1";
+    [SerializeField] private string idSaveCilindro = "";
+    [SerializeField] private bool iniciarPorTrigger = true;
     [SerializeField] private CilindroTutorialController cilindroAnteriorObrigatorio;
     [SerializeField] private Transform pontoRespawn;
     [SerializeField] private bool usarTempoNaoEscalado = true;
+
+    [Header("Posicionamento dos Personagens na Cutscene (Opcional)")]
+    [SerializeField] private Transform pontoAangCutscene;
+    [SerializeField] private Transform pontoKataraCutscene;
+    [SerializeField] private bool posicionarDuplaNaEntrada = false;
+    [SerializeField] private bool posicionarDuplaNaConclusao = true;
+    [SerializeField] private bool virarDuplaParaRoku = true;
 
     [Header("Cutscene de Entrada (Roku Explicando)")]
     [SerializeField] private Transform pontoCameraRoku;
@@ -89,6 +99,7 @@ public class CilindroTutorialController : MonoBehaviour
     [Header("Mecanicas e HUD Durante o Desafio")]
     [SerializeField] private List<MecanicaJogo> mecanicasLiberadasNoDesafio = new List<MecanicaJogo>();
     [SerializeField] private List<PedidoComandoHUD> comandosHUDDoDesafio = new List<PedidoComandoHUD>();
+    [SerializeField] private UnityEvent aoIniciarDesafio;
 
     [Header("Condicoes para Concluir o Desafio")]
     [SerializeField] private bool exigirTodasCondicoes = true;
@@ -96,11 +107,16 @@ public class CilindroTutorialController : MonoBehaviour
 
     [Header("Recompensa (Fragmento de Coracao)")]
     [SerializeField] private ColetavelMeioCoracao coletavelMeioCoracao;
+    [SerializeField] private string idCoracaoSave = "";
+    [SerializeField] private bool aparecerRokuAoRevelarRecompensa = false;
     [SerializeField] private float pausaAntesDeRevelarRecompensa = 0.25f;
     [SerializeField] private UnityEvent aoGanharMeioCoracao;
 
     [Header("Cutscene de Conclusao (Roku Pos-Coleta)")]
     [SerializeField] private bool executarCutsceneConclusao = true;
+    [SerializeField] private bool aparecerRokuNaConclusao = false;
+    [SerializeField] private Transform pontoRokuConclusao;
+    [SerializeField] private Transform alvoOlharRokuConclusao;
     [SerializeField] private Transform pontoCameraConclusao;
     [SerializeField] private Transform alvoOlharConclusao;
     [SerializeField] private string estadoAnimacaoRokuConclusao;
@@ -115,6 +131,7 @@ public class CilindroTutorialController : MonoBehaviour
     [SerializeField] private ElevadorObstaculosCutscene paredesAto1;
     [SerializeField] private MontadorPecasCeuCutscene portaoAto1;
     [SerializeField] private List<FalaDialogo> falasAto1 = new List<FalaDialogo>();
+    [SerializeField] private UnityEvent aoConcluirAto1;
     [SerializeField] private Transform pontoCameraAto2;
     [SerializeField] private Transform alvoOlharAto2;
     [SerializeField] private float duracaoViagemAto2 = 1.4f;
@@ -135,6 +152,7 @@ public class CilindroTutorialController : MonoBehaviour
     [SerializeField] private List<MecanicaJogo> mecanicasLiberadasAposConclusao = new List<MecanicaJogo>();
     [SerializeField] private List<PedidoComandoHUD> comandosHUDAposConclusao = new List<PedidoComandoHUD>();
     [SerializeField] private UnityEvent aoConcluirCilindro;
+    [SerializeField] private UnityEvent aoRestaurarConcluidoPorSave;
 
     [Header("Debug e Gizmos")]
     [SerializeField] private EstadoCilindroTutorial estadoAtual = EstadoCilindroTutorial.Aguardando;
@@ -149,7 +167,10 @@ public class CilindroTutorialController : MonoBehaviour
     private bool cameraInicializada;
     private bool estavaAtacando;
     private bool estavaEmLockOn;
+    private bool jaRestauradoPorSave;
+    private bool visuaisRestauradosPorSave;
 
+    public string IdSave => !string.IsNullOrWhiteSpace(idSaveCilindro) ? idSaveCilindro.Trim() : nomeCilindro.Trim();
     public EstadoCilindroTutorial EstadoAtual => estadoAtual;
     public bool Concluido => estadoAtual == EstadoCilindroTutorial.Concluido;
     public Transform PontoRespawn => pontoRespawn != null ? pontoRespawn : transform;
@@ -160,11 +181,16 @@ public class CilindroTutorialController : MonoBehaviour
         if (col != null)
         {
             col.isTrigger = true;
+            if (!iniciarPorTrigger)
+            {
+                col.enabled = false;
+            }
         }
     }
 
     private void OnTriggerEnter(Collider other)
     {
+        if (!iniciarPorTrigger) return;
         if (estadoAtual != EstadoCilindroTutorial.Aguardando) return;
         if (!EhJogadorControlado(other)) return;
         if (cilindroAnteriorObrigatorio != null && !cilindroAnteriorObrigatorio.Concluido) return;
@@ -186,12 +212,69 @@ public class CilindroTutorialController : MonoBehaviour
 
         UltimoCilindroAlcancado = this;
 
+        if (RespawnCheckpointManager.Instance != null)
+        {
+            RespawnCheckpointManager.Instance.AtivarCheckpoint(this, true);
+        }
+
         if (rotinaAtiva != null)
         {
             StopCoroutine(rotinaAtiva);
         }
 
         rotinaAtiva = StartCoroutine(RotinaEntradaCilindro());
+    }
+
+    public void RestaurarComoConcluidoPorSave(bool executarVisuaisAgora = true)
+    {
+        if (!jaRestauradoPorSave)
+        {
+            jaRestauradoPorSave = true;
+
+            if (rotinaAtiva != null)
+            {
+                StopCoroutine(rotinaAtiva);
+                rotinaAtiva = null;
+            }
+
+            estadoAtual = EstadoCilindroTutorial.Concluido;
+
+            Collider col = GetComponent<Collider>();
+            if (col != null)
+            {
+                col.enabled = false;
+            }
+
+            if (coletavelMeioCoracao != null)
+            {
+                coletavelMeioCoracao.gameObject.SetActive(false);
+            }
+
+            GameplayLockManager locks = GameplayLockManager.Instance;
+            LiberarListaMecanicas(locks, mecanicasLiberadasNoDesafio, false);
+            LiberarListaMecanicas(locks, mecanicasLiberadasAposConclusao, false);
+        }
+
+        if (executarVisuaisAgora)
+        {
+            AplicarVisuaisConcluidosPorSave();
+        }
+    }
+
+    public void AplicarVisuaisConcluidosPorSave()
+    {
+        if (visuaisRestauradosPorSave) return;
+        visuaisRestauradosPorSave = true;
+
+        ExecutarReveladorSeguro(reveladorTrechoSeguinte);
+        ExecutarElevadorSeguro(obstaculosDoDesafio);
+        ExecutarElevadorSeguro(paredesAto1);
+        ExecutarMontadorSeguro(portaoAto1);
+        ExecutarElevadorSeguro(pilarAto2);
+        ExecutarMontadorSeguro(caixaGarraAto2);
+        ExecutarElevadorSeguro(obstaculosProximoTrecho);
+
+        aoRestaurarConcluidoPorSave?.Invoke();
     }
 
     public void RegistrarProgressoManual(string idEvento, float quantidade = 1f)
@@ -241,6 +324,19 @@ public class CilindroTutorialController : MonoBehaviour
     {
         if (estadoAtual != EstadoCilindroTutorial.AguardandoColetaRecompensa) return;
 
+        string idCoracao = !string.IsNullOrWhiteSpace(idCoracaoSave)
+            ? idCoracaoSave.Trim()
+            : IdSave + "_coracao";
+
+        if (RespawnCheckpointManager.Instance != null)
+        {
+            RespawnCheckpointManager.Instance.RegistrarCoracaoColetado(idCoracao);
+        }
+        else
+        {
+            SaveSystemLEGO.RegistrarCoracaoColetado(idCoracao);
+        }
+
         aoGanharMeioCoracao?.Invoke();
 
         if (rotinaAtiva != null)
@@ -249,6 +345,27 @@ public class CilindroTutorialController : MonoBehaviour
         }
 
         rotinaAtiva = StartCoroutine(RotinaConclusaoCilindro());
+    }
+
+    private void ExecutarReveladorSeguro(ReveladorFadeEstrada revelador)
+    {
+        if (revelador == null) return;
+        if (!revelador.gameObject.activeSelf) revelador.gameObject.SetActive(true);
+        if (revelador.gameObject.activeInHierarchy) revelador.IniciarFadeIn();
+    }
+
+    private void ExecutarElevadorSeguro(ElevadorObstaculosCutscene elevador)
+    {
+        if (elevador == null) return;
+        if (!elevador.gameObject.activeSelf) elevador.gameObject.SetActive(true);
+        if (elevador.gameObject.activeInHierarchy) elevador.IniciarSubida();
+    }
+
+    private void ExecutarMontadorSeguro(MontadorPecasCeuCutscene montador)
+    {
+        if (montador == null) return;
+        if (!montador.gameObject.activeSelf) montador.gameObject.SetActive(true);
+        if (montador.gameObject.activeInHierarchy) montador.IniciarMontagem();
     }
 
     private IEnumerator RotinaEntradaCilindro()
@@ -266,75 +383,96 @@ public class CilindroTutorialController : MonoBehaviour
             hud.DefinirVisibilidadeImediata(false);
         }
 
-        if (cinema != null)
+        bool temCutsceneEntrada = pontoCameraRoku != null ||
+                                  (aparecerRokuNaEntrada && pontoRokuNoCilindro != null) ||
+                                  (falasExplicacao != null && falasExplicacao.Count > 0) ||
+                                  obstaculosDoDesafio != null;
+
+        if (temCutsceneEntrada)
         {
-            if (pontoCameraRoku != null && usarBlendDiretoCinemachineAoEntrar)
+            if (cinema != null)
             {
-                cinema.PosicionarCameraImediato(pontoCameraRoku, alvoOlharRoku);
-            }
-
-            cinema.EntrarModoCutscene(true, true);
-
-            if (pontoCameraRoku != null)
-            {
-                if (usarBlendDiretoCinemachineAoEntrar)
+                if (pontoCameraRoku != null && usarBlendDiretoCinemachineAoEntrar)
                 {
-                    if (tempoBlendEntrada > 0f)
+                    cinema.PosicionarCameraImediato(pontoCameraRoku, alvoOlharRoku);
+                }
+
+                cinema.EntrarModoCutscene(true, true);
+
+                if (posicionarDuplaNaEntrada)
+                {
+                    PosicionarDuplaParaCutscene(pontoRokuNoCilindro);
+                }
+
+                if (pontoCameraRoku != null)
+                {
+                    if (usarBlendDiretoCinemachineAoEntrar)
                     {
-                        yield return EsperarSegundos(tempoBlendEntrada);
+                        if (tempoBlendEntrada > 0f)
+                        {
+                            yield return EsperarSegundos(tempoBlendEntrada);
+                        }
+                    }
+                    else
+                    {
+                        yield return cinema.MoverCameraPara(pontoCameraRoku, alvoOlharRoku, tempoBlendEntrada);
                     }
                 }
-                else
+            }
+            else if (locks != null)
+            {
+                locks.DefinirModoCutscene(true);
+                if (posicionarDuplaNaEntrada)
                 {
-                    yield return cinema.MoverCameraPara(pontoCameraRoku, alvoOlharRoku, tempoBlendEntrada);
+                    PosicionarDuplaParaCutscene(pontoRokuNoCilindro);
                 }
             }
-        }
-        else if (locks != null)
-        {
-            locks.DefinirModoCutscene(true);
-        }
 
-        if (roku != null && pontoRokuNoCilindro != null && aparecerRokuNaEntrada)
-        {
-            Coroutine fadeRoku = roku.AparecerEm(pontoRokuNoCilindro, alvoOlharDoRoku);
+            if (roku != null && pontoRokuNoCilindro != null && aparecerRokuNaEntrada)
+            {
+                Coroutine fadeRoku = roku.AparecerEm(pontoRokuNoCilindro, alvoOlharDoRoku);
 
-            if (dialogo != null && !string.IsNullOrWhiteSpace(estadoAnimacaoRokuEntrada))
+                if (dialogo != null && !string.IsNullOrWhiteSpace(estadoAnimacaoRokuEntrada))
+                {
+                    dialogo.TocarAnimacaoRoku(estadoAnimacaoRokuEntrada);
+                }
+
+                yield return fadeRoku;
+            }
+            else if (dialogo != null && !string.IsNullOrWhiteSpace(estadoAnimacaoRokuEntrada))
             {
                 dialogo.TocarAnimacaoRoku(estadoAnimacaoRokuEntrada);
             }
 
-            yield return fadeRoku;
-        }
-        else if (dialogo != null && !string.IsNullOrWhiteSpace(estadoAnimacaoRokuEntrada))
-        {
-            dialogo.TocarAnimacaoRoku(estadoAnimacaoRokuEntrada);
-        }
+            if (dialogo != null && falasExplicacao != null && falasExplicacao.Count > 0)
+            {
+                yield return dialogo.ReproduzirDialogo(falasExplicacao);
+            }
 
-        if (dialogo != null && falasExplicacao != null && falasExplicacao.Count > 0)
-        {
-            yield return dialogo.ReproduzirDialogo(falasExplicacao);
-        }
+            if (obstaculosDoDesafio != null)
+            {
+                yield return obstaculosDoDesafio.IniciarSubida();
+            }
 
-        if (obstaculosDoDesafio != null)
-        {
-            yield return obstaculosDoDesafio.IniciarSubida();
-        }
+            if (dialogo != null)
+            {
+                dialogo.RestaurarTodasAnimacoesParaIdle();
+            }
 
-        if (dialogo != null)
-        {
-            dialogo.RestaurarTodasAnimacoesParaIdle();
-        }
+            LiberarListaMecanicas(locks, mecanicasLiberadasNoDesafio, true);
 
-        LiberarListaMecanicas(locks, mecanicasLiberadasNoDesafio);
-
-        if (cinema != null)
-        {
-            cinema.SairModoCutscene();
+            if (cinema != null)
+            {
+                cinema.SairModoCutscene();
+            }
+            else if (locks != null)
+            {
+                locks.DefinirModoCutscene(false);
+            }
         }
-        else if (locks != null)
+        else
         {
-            locks.DefinirModoCutscene(false);
+            LiberarListaMecanicas(locks, mecanicasLiberadasNoDesafio, true);
         }
 
         if (hud != null && comandosHUDDoDesafio != null && comandosHUDDoDesafio.Count > 0)
@@ -345,6 +483,8 @@ public class CilindroTutorialController : MonoBehaviour
         PrepararMonitoramentoDesafio();
         estadoAtual = EstadoCilindroTutorial.EmDesafio;
         rotinaAtiva = null;
+
+        aoIniciarDesafio?.Invoke();
 
         if (condicoesDesafio == null || condicoesDesafio.Count == 0)
         {
@@ -516,6 +656,17 @@ public class CilindroTutorialController : MonoBehaviour
             yield return EsperarSegundos(pausaAntesDeRevelarRecompensa);
         }
 
+        if (aparecerRokuAoRevelarRecompensa && RokuEspiritualController.Instance != null)
+        {
+            Transform pontoAlvo = pontoRokuConclusao != null ? pontoRokuConclusao : pontoRokuNoCilindro;
+            Transform olharAlvo = alvoOlharRokuConclusao != null ? alvoOlharRokuConclusao : alvoOlharDoRoku;
+
+            if (pontoAlvo != null)
+            {
+                yield return RokuEspiritualController.Instance.AparecerEm(pontoAlvo, olharAlvo);
+            }
+        }
+
         if (coletavelMeioCoracao != null)
         {
             coletavelMeioCoracao.RevelarParaColeta(this);
@@ -547,6 +698,7 @@ public class CilindroTutorialController : MonoBehaviour
 
             Transform camAlvo = pontoCameraConclusao != null ? pontoCameraConclusao : pontoCameraRoku;
             Transform olharAlvo = alvoOlharConclusao != null ? alvoOlharConclusao : alvoOlharRoku;
+            Transform pontoRokuRef = pontoRokuConclusao != null ? pontoRokuConclusao : pontoRokuNoCilindro;
 
             if (cinema != null)
             {
@@ -557,6 +709,11 @@ public class CilindroTutorialController : MonoBehaviour
 
                 cinema.EntrarModoCutscene(true, true);
 
+                if (posicionarDuplaNaConclusao)
+                {
+                    PosicionarDuplaParaCutscene(pontoRokuRef);
+                }
+
                 if (camAlvo != null && tempoBlendEntrada > 0f)
                 {
                     yield return EsperarSegundos(tempoBlendEntrada);
@@ -565,6 +722,20 @@ public class CilindroTutorialController : MonoBehaviour
             else if (locks != null)
             {
                 locks.DefinirModoCutscene(true);
+                if (posicionarDuplaNaConclusao)
+                {
+                    PosicionarDuplaParaCutscene(pontoRokuRef);
+                }
+            }
+
+            if (aparecerRokuNaConclusao && roku != null)
+            {
+                Transform olharRoku = alvoOlharRokuConclusao != null ? alvoOlharRokuConclusao : alvoOlharDoRoku;
+
+                if (pontoRokuRef != null && !roku.EstaVisivel)
+                {
+                    yield return roku.AparecerEm(pontoRokuRef, olharRoku);
+                }
             }
 
             if (dialogo != null && !string.IsNullOrWhiteSpace(estadoAnimacaoRokuConclusao))
@@ -583,7 +754,12 @@ public class CilindroTutorialController : MonoBehaviour
                 rotinaFadeEstrada = reveladorTrechoSeguinte.IniciarFadeIn();
             }
 
-            bool temAto1 = pontoCameraAto1 != null || paredesAto1 != null || portaoAto1 != null || (falasAto1 != null && falasAto1.Count > 0);
+            bool temAto1 = pontoCameraAto1 != null ||
+                           paredesAto1 != null ||
+                           portaoAto1 != null ||
+                           (falasAto1 != null && falasAto1.Count > 0) ||
+                           (aoConcluirAto1 != null && aoConcluirAto1.GetPersistentEventCount() > 0);
+
             if (temAto1)
             {
                 if (cinema != null && pontoCameraAto1 != null)
@@ -607,6 +783,14 @@ public class CilindroTutorialController : MonoBehaviour
 
                 if (rotinaParedes != null) yield return rotinaParedes;
                 if (rotinaPortao != null) yield return rotinaPortao;
+
+                if (rotinaFadeEstrada != null)
+                {
+                    yield return rotinaFadeEstrada;
+                    rotinaFadeEstrada = null;
+                }
+
+                aoConcluirAto1?.Invoke();
             }
             else if (esperarFadeEstradaAntesDoAto1 && rotinaFadeEstrada != null)
             {
@@ -686,7 +870,7 @@ public class CilindroTutorialController : MonoBehaviour
                 dialogo.RestaurarTodasAnimacoesParaIdle();
             }
 
-            LiberarListaMecanicas(locks, mecanicasLiberadasAposConclusao);
+            LiberarListaMecanicas(locks, mecanicasLiberadasAposConclusao, true);
 
             if (cinema != null)
             {
@@ -702,11 +886,12 @@ public class CilindroTutorialController : MonoBehaviour
             if (reveladorTrechoSeguinte != null) reveladorTrechoSeguinte.IniciarFadeIn();
             if (paredesAto1 != null) paredesAto1.IniciarSubida();
             if (portaoAto1 != null) portaoAto1.IniciarMontagem();
+            aoConcluirAto1?.Invoke();
             if (pilarAto2 != null) pilarAto2.IniciarSubida();
             if (caixaGarraAto2 != null) caixaGarraAto2.IniciarMontagem();
             if (obstaculosProximoTrecho != null) obstaculosProximoTrecho.IniciarSubida();
 
-            LiberarListaMecanicas(locks, mecanicasLiberadasAposConclusao);
+            LiberarListaMecanicas(locks, mecanicasLiberadasAposConclusao, true);
         }
 
         if (hud != null)
@@ -723,16 +908,90 @@ public class CilindroTutorialController : MonoBehaviour
 
         estadoAtual = EstadoCilindroTutorial.Concluido;
         rotinaAtiva = null;
+
+        if (RespawnCheckpointManager.Instance != null)
+        {
+            RespawnCheckpointManager.Instance.RegistrarCilindroConcluido(this);
+        }
+        else
+        {
+            SaveSystemLEGO.RegistrarCilindroConcluido(IdSave, 4);
+        }
+
         aoConcluirCilindro?.Invoke();
     }
 
-    private void LiberarListaMecanicas(GameplayLockManager locks, List<MecanicaJogo> lista)
+    private void PosicionarDuplaParaCutscene(Transform alvoOlharOpcional)
+    {
+        if (pontoAangCutscene == null && pontoKataraCutscene == null) return;
+
+        IdentidadePersonagem[] personagens = FindObjectsByType<IdentidadePersonagem>(FindObjectsSortMode.None);
+        for (int i = 0; i < personagens.Length; i++)
+        {
+            IdentidadePersonagem p = personagens[i];
+            if (p == null || !p.gameObject.activeInHierarchy) continue;
+
+            Transform destino = p.idDoPersonagem == PersonagemID.Aang
+                ? pontoAangCutscene
+                : pontoKataraCutscene;
+
+            if (destino == null) continue;
+
+            Quaternion rotacaoAlvo = destino.rotation;
+            if (virarDuplaParaRoku && alvoOlharOpcional != null)
+            {
+                Vector3 dir = alvoOlharOpcional.position - destino.position;
+                dir.y = 0f;
+                if (dir.sqrMagnitude > 0.01f)
+                {
+                    rotacaoAlvo = Quaternion.LookRotation(dir.normalized);
+                }
+            }
+
+            PosicionarPersonagemSeguro(p.transform, destino.position, rotacaoAlvo);
+        }
+    }
+
+    private void PosicionarPersonagemSeguro(Transform alvo, Vector3 posicao, Quaternion rotacao)
+    {
+        NavMeshAgent agent = alvo.GetComponent<NavMeshAgent>();
+        if (agent != null && agent.enabled)
+        {
+            if (agent.isOnNavMesh)
+            {
+                agent.ResetPath();
+                agent.Warp(posicao);
+            }
+            agent.velocity = Vector3.zero;
+        }
+
+        Rigidbody rb = alvo.GetComponent<Rigidbody>();
+        if (rb != null)
+        {
+            if (!rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+            rb.position = posicao;
+            rb.rotation = rotacao;
+        }
+
+        alvo.position = posicao;
+        alvo.rotation = rotacao;
+    }
+
+    private void LiberarListaMecanicas(GameplayLockManager locks, List<MecanicaJogo> lista, bool salvarNoSlot)
     {
         if (locks == null || lista == null) return;
 
         for (int i = 0; i < lista.Count; i++)
         {
             locks.LiberarMecanica(lista[i]);
+            if (salvarNoSlot)
+            {
+                SaveSystemLEGO.RegistrarMecanicaLiberada(lista[i]);
+            }
         }
     }
 
@@ -796,7 +1055,7 @@ public class CilindroTutorialController : MonoBehaviour
         if (!mostrarGizmos) return;
 
         Collider col = GetComponent<Collider>();
-        if (col != null)
+        if (col != null && iniciarPorTrigger)
         {
             Gizmos.color = new Color(0.2f, 0.95f, 1f, 0.28f);
             Gizmos.matrix = transform.localToWorldMatrix;
@@ -822,6 +1081,27 @@ public class CilindroTutorialController : MonoBehaviour
             Gizmos.color = Color.green;
             Gizmos.DrawWireSphere(pontoRespawn.position, 0.4f);
             Gizmos.DrawRay(pontoRespawn.position, pontoRespawn.forward * 1.5f);
+        }
+
+        if (pontoAangCutscene != null)
+        {
+            Gizmos.color = new Color(1f, 0.65f, 0.1f, 0.95f);
+            Gizmos.DrawWireSphere(pontoAangCutscene.position, 0.38f);
+            Gizmos.DrawRay(pontoAangCutscene.position, pontoAangCutscene.forward * 1.4f);
+        }
+
+        if (pontoKataraCutscene != null)
+        {
+            Gizmos.color = new Color(0.2f, 0.6f, 1f, 0.95f);
+            Gizmos.DrawWireSphere(pontoKataraCutscene.position, 0.38f);
+            Gizmos.DrawRay(pontoKataraCutscene.position, pontoKataraCutscene.forward * 1.4f);
+        }
+
+        if (pontoRokuConclusao != null)
+        {
+            Gizmos.color = new Color(0.35f, 0.85f, 1f, 0.9f);
+            Gizmos.DrawWireSphere(pontoRokuConclusao.position, 0.45f);
+            if (alvoOlharRokuConclusao != null) Gizmos.DrawLine(pontoRokuConclusao.position, alvoOlharRokuConclusao.position);
         }
 
         Transform ultimoCam = pontoCameraConclusao != null ? pontoCameraConclusao : pontoCameraRoku;

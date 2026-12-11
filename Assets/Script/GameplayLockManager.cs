@@ -12,6 +12,7 @@ public enum MecanicaJogo
     InteracaoConstrucao
 }
 
+[DefaultExecutionOrder(-600)]
 public class GameplayLockManager : MonoBehaviour
 {
     public static GameplayLockManager Instance { get; private set; }
